@@ -4,6 +4,60 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-16 — Authentication, sessions & seeding (issue #5)
+
+Username/password auth with argon2id, opaque server-side sessions, login
+rate-limiting, CSRF, and an idempotent seeded admin. Builds on the Sprint 1
+DAL/RBAC/session-resolver foundation — implements the session ISSUANCE side and
+wires it to the existing `context.ts` resolver (same SHA-256 token hashing, so
+issued tokens round-trip through resolution).
+
+- **Password (`apps/web/src/server/auth/password.ts`):** argon2id via
+  `@node-rs/argon2` (memory 19 MiB, iterations 3, parallelism 1 — meets/exceeds
+  the SPEC §9 floor). Constant-time verify that fails closed on malformed
+  hashes; a lazily-computed decoy-hash verifier (`verifyDummyPassword`) gives the
+  "unknown user" branch the same CPU cost as a real verify (anti-enumeration).
+- **Sessions (`.../auth/session.ts`):** opaque 32-byte token, only its SHA-256
+  hash stored as `Session.id` (reuses `context.ts#hashSessionToken`). Sliding
+  (7d idle) + absolute (30d) expiry encoded into the single `expiresAt` column so
+  the existing resolver enforces both; `refreshSession` slides on activity capped
+  by the absolute deadline. `rotateSession` on privilege change, `destroySession`
+  on logout. `HttpOnly + Secure(prod) + SameSite=Lax` cookie helpers.
+- **Credential auth + flow (`.../auth/login.ts`, `.../auth/me.ts`):**
+  `authenticate()` resolves a username within a tenant scope (or `tenantId=null`
+  for the global SuperAdmin) and verifies argon2 — unknown user, inactive user,
+  and wrong password ALL return `null` and spend one verification (no
+  enumeration). `performLogin()` orchestrates rate-limit → verify → issue session
+  → audit → self-profile, shared verbatim by the API route and the login action.
+  `getSessionProfile()` never selects `passwordHash`.
+- **Routes (`app/api/auth/**`):** `POST /login` (JSON + Zod `.strict()` + CSRF +
+  rate-limit; sets the session cookie; generic 401 on failure), `POST /logout`
+  (destroys the session ROW then clears the cookie; CSRF-guarded; idempotent),
+  `GET /me` (server-session profile + sliding refresh).
+- **Rate limiting (`.../server/rate-limit/`):** Redis sliding-window (log-based
+  sorted sets) as a pure algorithm over a 4-op interface (unit-tested with an
+  in-memory fake) + an `ioredis` adapter. Login policy = per-IP attempt throttle
+  (30/15min) + per-username failure lockout (5/15min, case-folded, cleared on
+  success, auto-lifting). Fails OPEN on a Redis outage so a cache blip can't
+  become a total auth outage.
+- **CSRF (`.../auth/csrf.ts`):** strict same-origin verification via
+  `Origin`/`Sec-Fetch-Site` (fail closed on foreign or attested cross-site), plus
+  a constant-time double-submit token pair — reusable by later mutation routes.
+- **Seed (`prisma/seed.ts`):** idempotent upsert of a `demo` Tenant + a global
+  SuperAdmin + a tenant Admin, argon2id-hashed from env (`SEED_TENANT_SLUG`,
+  `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD`). FAILS FAST if
+  `SEED_ADMIN_PASSWORD` is unset; never hard-codes a credential.
+- **Pages (`app/(auth)/**`):** `/login` BRAND glass-card surface (client form over
+  a shared server action; rate-limit surfaced as a friendly message) and
+  `/logout` (server action that destroys the session + clears the cookie).
+- **Tests (Vitest, 140 green; +42 over the #4 baseline):** password hash/verify,
+  session create/refresh(sliding+absolute)/rotate/destroy, CSRF origin +
+  double-submit, sliding-window + login lockout logic, and — critically — proof
+  that unknown-user and wrong-password authentication are indistinguishable.
+- **Live-verified** against ephemeral Postgres + Redis: seed idempotency +
+  fail-closed, login happy path, generic-error enumeration parity, CSRF 403,
+  per-username lockout (5 → 429), logout row-destruction (old token → 401).
+
 ## 2026-07-16 — Locations & maps (issue #7)
 
 Location management with map pins (MapLibre GL) behind a provider abstraction.
