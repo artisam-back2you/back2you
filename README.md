@@ -16,16 +16,58 @@ search.
 
 - **Node.js `>=22`** (22 LTS recommended)
 - **pnpm `^10`** (`corepack enable` or install globally)
-- **Docker** — for local Postgres 17 + pgvector, Redis, and MinIO
-  (dev services; wired up in a later epic)
+- **Docker** (with Compose v2) — for the local dev services: Postgres 17 +
+  pgvector, Redis, MinIO, and Mailpit
 
-## Quickstart
+## Local development
+
+The app runs on the **host** (`pnpm dev`, fast HMR); its backing services run in
+Docker. Start them, copy the env template, then run the app:
 
 ```bash
 # from the repo root
+docker compose up -d          # Postgres, Redis, MinIO (+ back2you bucket), Mailpit
+docker compose ps             # wait until postgres / redis / minio are "healthy"
+
+cp .env.example .env          # then fill in real values (see below)
+
 pnpm install
-pnpm dev            # starts the Next.js app at http://localhost:3000
+pnpm dev                      # Next.js app at http://localhost:3000
 ```
+
+Verify the app is up: `curl http://localhost:3000/api/health`.
+
+To stop the services: `docker compose down` (keeps data) or
+`docker compose down -v` (also wipes the data volumes).
+
+### Dev services & ports
+
+| Service | Image | Ports | Notes |
+|---|---|---|---|
+| Postgres + pgvector | `pgvector/pgvector:pg17` | `5432` | db `back2you`, user/pass `postgres` |
+| Redis | `redis:7` | `6379` | append-only persistence |
+| MinIO | `minio/minio` | `9000` API, `9001` console | user/pass `minioadmin`; bucket `back2you` auto-created |
+| Mailpit | `axllent/mailpit` | `1025` SMTP, `8025` web UI | local email sink (optional) |
+
+The default `.env.example` values already match these containers, so a fresh
+checkout works with no edits **except** the secrets marked `__set_me__`
+(`VOYAGE_API_KEY`, `MAP_TILE_KEY`, `META_*`, `SEED_ADMIN_PASSWORD`). External
+integrations (Voyage, Maps, Meta) are optional and only validated once their
+feature is exercised.
+
+### Environment & configuration
+
+Configuration is typed and validated in [`apps/web/src/lib/env.ts`](./apps/web/src/lib/env.ts)
+via `@t3-oss/env-nextjs` + Zod. Import `env` from there — never read
+`process.env` directly. The server **boots fast-fail**: if a required variable
+(e.g. `DATABASE_URL`) is missing or malformed, `pnpm dev` / `pnpm start` exit
+immediately with a clear error. All secrets are **server-only** — there are no
+`NEXT_PUBLIC_*` variables, so nothing sensitive reaches the client bundle.
+Validation is skipped only during `next build` (and when `SKIP_ENV_VALIDATION`
+is set), so CI/Docker image builds don't need runtime secrets.
+
+Once the database epic lands, seed the initial admin with `pnpm db:seed` (reads
+`SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD` from `.env`).
 
 The home page (`/`) is currently a scaffold proof page: it renders with the
 self-hosted Inter font, the MD3 `primary`/`on-primary` tokens, and a Material
