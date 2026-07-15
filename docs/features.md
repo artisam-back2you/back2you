@@ -40,6 +40,46 @@ Stacked on the DAL/RBAC spine (issue #4).
   needs a `DATABASE_URL`, dummy is fine — the Prisma singleton imports without
   connecting, per the existing test/CI convention).
 
+## 2026-07-16 — Object storage & secure uploads (issue #6)
+
+S3-compatible presigned uploads with hard server-side validation so photos land
+safely before embedding (SPEC §10.2, §14; AGENT.md §4, §12). Stacked on the
+DAL/RBAC spine (issue #4).
+
+- **Storage service (`apps/web/src/server/services/storage.ts`, server-only):**
+  `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` v3. Lazily-built S3
+  client from the validated `env` module (path-style addressing for MinIO;
+  credentials never leave the server). Presigned **PUT** (`Content-Type` bound
+  into the signature, 120 s expiry) and presigned **GET** (300 s) helpers —
+  images are served straight from storage, never proxied through the app
+  (AGENT.md §12). `buildItemPhotoKey()` mints a **random**, tenant-partitioned
+  key `tenants/{tenantId}/items/{uuid}.{ext}`; a user filename is never accepted
+  or embedded. `getObjectHeaderBytes()` does a ranged GET for cheap verification.
+- **File validation (`.../services/file-validation.ts`, server-only):**
+  magic-byte detection for jpeg (`FF D8 FF`), png (`89 50 4E 47…`) and webp
+  (`RIFF…WEBP`); rejects spoofed payloads incl. non-WebP RIFF containers.
+  `verifyStoredImage(key, expectedType?)` fetches the header and confirms the
+  REAL type (and optionally that it matches the declared type) — the helper the
+  items/photos epic calls post-upload before an object is usable/embeddable.
+- **Uploads DAL (`.../dal/uploads.ts`, server-only):** `presignItemPhotoUpload`
+  authorizes through `requireContext` + `requireCan('photo:upload')` (Staff+);
+  tenant is derived from the session, never the client; defensive
+  `TenantScopeError` guards against ever minting an unscoped key.
+- **Route `POST /api/uploads/presign` (`app/api/uploads/presign/route.ts`):**
+  same-origin CSRF guard → Zod `.strict()` body (allow-listed
+  `image/jpeg|png|webp`, size ≤ 10 MB, **no** filename/key field) → DAL presign →
+  `{ url, key, headers, expiresIn }` in the `{ data, error, meta }` envelope.
+- **Shared (`src/lib/uploads.ts` isomorphic, `src/lib/http.ts`):** one source of
+  truth for the allowed types / 10 MB cap / request schema, and the reusable
+  same-origin helper. `next.config` `images.remotePatterns` stays empty (SSRF).
+- **Tests (Vitest, +28 → 126 green):** schema rejects disallowed content-type,
+  oversized/invalid size and unknown fields; keys are random & filename-free;
+  magic bytes accept the 3 formats and reject others; DEFAULT is denied via the
+  DAL, tenant-less SuperAdmin fails closed; CSRF guard accepts same-origin /
+  rejects cross-site. **Verified against live MinIO:** presign → PUT a real
+  JPEG/PNG/WebP → magic-byte verify PASS; a non-image claiming `image/png` is
+  REJECTED.
+
 ## 2026-07-15 — Data Access Layer, RBAC & tenant isolation (issue #4)
 
 The security spine: authorization lives in the DAL (never only in `proxy.ts`),
