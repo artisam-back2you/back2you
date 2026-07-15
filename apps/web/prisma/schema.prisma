@@ -1,0 +1,372 @@
+// Back2You — Prisma 7 schema (SPEC §5). PostgreSQL 17 + pgvector.
+//
+// Prisma 7 is ESM + Rust-free: the `prisma-client` generator emits TypeScript
+// and the client connects through a driver adapter (`@prisma/adapter-pg`).
+// CLI config (datasource URL, migrations, seed) lives in `prisma.config.ts`.
+//
+// pgvector is NOT natively typed by Prisma: `ItemPhoto.embedding` is modelled as
+// `Unsupported("vector(1024)")?`. The extension, the vector column type, and the
+// HNSW index are handled by hand-written migrations (see prisma/migrations and
+// docs/migrations.md); KNN search runs via `$queryRaw` (SPEC §5.4).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Enums (SPEC §5.1)
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  STAFF
+  DEFAULT
+}
+
+enum ItemStatus {
+  AVAILABLE
+  PENDING_CLAIM
+  RETURNED
+  DISPOSED
+  ARCHIVED
+}
+
+enum ClaimStatus {
+  INITIATED
+  VERIFIED
+  APPROVED
+  REJECTED
+  COLLECTED
+  EXPIRED
+}
+
+enum TrackerStatus {
+  UNREGISTERED
+  ACTIVE
+  REPORTED_LOST
+  RECOVERED
+  DISABLED
+}
+
+enum SearchChannel {
+  WEB
+  MOBILE
+  MESSENGER
+  WHATSAPP
+}
+
+enum SearchType {
+  TEXT
+  IMAGE
+}
+
+enum NotifChannel {
+  IN_APP
+  PUSH
+  EMAIL
+  MESSENGER
+  WHATSAPP
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Models (SPEC §5.2)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// White-label tenant unit. Soft-delete via `disabledAt`.
+model Tenant {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  displayName String
+  brandColors Json
+  logoUrl     String?
+  fontFamily  String?
+  settings    Json
+  host        String? @unique
+
+  disabledAt DateTime? // soft-delete
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  users               User[]
+  messengerIdentities MessengerIdentity[]
+  locations           Location[]
+  items               Item[]
+  itemPhotos          ItemPhoto[]
+  trackers            Tracker[]
+  trackerBatches      TrackerBatch[]
+  claims              Claim[]
+  searchLogs          SearchLog[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+}
+
+/// Application user. SuperAdmin has `tenantId = null`. `passwordHash` = argon2id
+/// and must never be selected into client payloads.
+model User {
+  id           String    @id @default(cuid())
+  tenantId     String?
+  username     String
+  passwordHash String
+  role         Role      @default(DEFAULT)
+  name         String
+  email        String?
+  phone        String?
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  sessions            Session[]
+  messengerIdentities MessengerIdentity[]
+  loggedItems         Item[]              @relation("ItemLoggedBy")
+  claimsMade          Claim[]             @relation("ClaimClaimant")
+  claimsProcessed     Claim[]             @relation("ClaimProcessedBy")
+  trackersOwned       Tracker[]           @relation("TrackerOwner")
+  trackerBatches      TrackerBatch[]      @relation("TrackerBatchCreatedBy")
+  notifications       Notification[]
+  searchLogs          SearchLog[]
+  auditLogs           AuditLog[]          @relation("AuditLogActor")
+
+  @@unique([tenantId, username])
+  @@index([tenantId])
+}
+
+/// Server-side session (SPEC §9). `id` is the SHA-256 hash of the opaque token.
+model Session {
+  id        String   @id
+  userId    String
+  expiresAt DateTime
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Links a chat-platform identity (PSID / hashed WA phone) to a Back2You user.
+model MessengerIdentity {
+  id         String        @id @default(cuid())
+  tenantId   String
+  channel    SearchChannel
+  externalId String
+  userId     String?
+  verified   Boolean       @default(false)
+  createdAt  DateTime      @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id])
+
+  @@unique([channel, externalId])
+  @@index([tenantId])
+  @@index([userId])
+}
+
+/// Physical location for map pins.
+model Location {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  description String?
+  building    String?
+  room        String?
+  latitude    Float?
+  longitude   Float?
+  createdAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  items  Item[]
+
+  @@index([tenantId])
+}
+
+/// Inventory record for a found item.
+model Item {
+  id             String     @id @default(cuid())
+  tenantId       String
+  name           String
+  description    String?
+  category       String
+  status         ItemStatus @default(AVAILABLE)
+  locationId     String?
+  foundAt        DateTime
+  loggedById     String
+  metadata       Json
+  primaryPhotoId String?    @unique
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  tenant       Tenant      @relation(fields: [tenantId], references: [id])
+  location     Location?   @relation(fields: [locationId], references: [id])
+  loggedBy     User        @relation("ItemLoggedBy", fields: [loggedById], references: [id])
+  photos       ItemPhoto[] @relation("ItemPhotos")
+  primaryPhoto ItemPhoto?  @relation("ItemPrimaryPhoto", fields: [primaryPhotoId], references: [id])
+  claims       Claim[]
+  trackers     Tracker[]   @relation("TrackerLinkedItem")
+
+  @@index([tenantId, status])
+  @@index([tenantId, category])
+  @@index([tenantId, foundAt])
+  @@index([status])
+  @@index([category])
+  @@index([foundAt])
+}
+
+/// Photo attached to an item. `embedding` holds the Voyage multimodal vector
+/// (1024-dim); its column type + HNSW index are built by a hand-written
+/// migration (Prisma cannot manage pgvector types/indexes).
+model ItemPhoto {
+  id             String                       @id @default(cuid())
+  itemId         String
+  tenantId       String
+  storageKey     String
+  contentType    String
+  width          Int?
+  height         Int?
+  blurhash       String?
+  isPrimary      Boolean                      @default(false)
+  embedding      Unsupported("vector(1024)")?
+  embeddingModel String?
+  embeddedAt     DateTime?
+  createdAt      DateTime                     @default(now())
+
+  item      Item   @relation("ItemPhotos", fields: [itemId], references: [id], onDelete: Cascade)
+  tenant    Tenant @relation(fields: [tenantId], references: [id])
+  primaryOf Item?  @relation("ItemPrimaryPhoto")
+
+  @@index([tenantId])
+  @@index([itemId])
+}
+
+/// Physical QR tracker sticker (SPEC §7).
+model Tracker {
+  id             String        @id @default(cuid())
+  tenantId       String
+  code           String
+  status         TrackerStatus @default(UNREGISTERED)
+  ownerId        String?
+  itemLabel      String?
+  batchId        String?
+  registeredAt   DateTime?
+  reportedLostAt DateTime?
+  linkedItemId   String?
+  createdAt      DateTime      @default(now())
+
+  tenant     Tenant        @relation(fields: [tenantId], references: [id])
+  owner      User?         @relation("TrackerOwner", fields: [ownerId], references: [id])
+  batch      TrackerBatch? @relation(fields: [batchId], references: [id])
+  linkedItem Item?         @relation("TrackerLinkedItem", fields: [linkedItemId], references: [id])
+
+  @@unique([tenantId, code])
+  @@index([tenantId, status])
+  @@index([ownerId])
+}
+
+/// Admin-issued batch of tracker stickers.
+model TrackerBatch {
+  id          String   @id @default(cuid())
+  tenantId    String
+  quantity    Int
+  note        String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id])
+  createdBy User      @relation("TrackerBatchCreatedBy", fields: [createdById], references: [id])
+  trackers  Tracker[]
+
+  @@index([tenantId])
+}
+
+/// In-person pickup claim on a matched item.
+model Claim {
+  id                String      @id @default(cuid())
+  tenantId          String
+  itemId            String
+  claimantId        String
+  referenceCode     String      @unique
+  status            ClaimStatus @default(INITIATED)
+  verificationNotes String?
+  processedById     String?
+  createdAt         DateTime    @default(now())
+  verifiedAt        DateTime?
+  collectedAt       DateTime?
+  expiresAt         DateTime
+
+  tenant      Tenant @relation(fields: [tenantId], references: [id])
+  item        Item   @relation(fields: [itemId], references: [id])
+  claimant    User   @relation("ClaimClaimant", fields: [claimantId], references: [id])
+  processedBy User?  @relation("ClaimProcessedBy", fields: [processedById], references: [id])
+
+  @@index([tenantId, status])
+  @@index([itemId])
+  @@index([claimantId])
+}
+
+/// Search audit + analytics. Raw query images are purged after a retention window.
+model SearchLog {
+  id            String        @id @default(cuid())
+  tenantId      String
+  userId        String?
+  channel       SearchChannel
+  type          SearchType
+  queryText     String?
+  queryImageKey String?
+  topResults    Json
+  createdAt     DateTime      @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([userId])
+}
+
+/// User-facing notification across channels.
+model Notification {
+  id        String       @id @default(cuid())
+  tenantId  String
+  userId    String
+  type      String
+  channel   NotifChannel
+  payload   Json
+  sentAt    DateTime?
+  readAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([userId])
+}
+
+/// Tamper-evident log of security-sensitive actions.
+model AuditLog {
+  id          String   @id @default(cuid())
+  tenantId    String?
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String?
+  diff        Json?
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+  actor  User?   @relation("AuditLogActor", fields: [actorUserId], references: [id])
+
+  @@index([tenantId])
+  @@index([actorUserId])
+}
