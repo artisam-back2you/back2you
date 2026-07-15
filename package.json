@@ -1,0 +1,24 @@
+{
+  "name": "back2you",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Back2You — multi-tenant, white-label lost-and-found management platform.",
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "start": "pnpm --filter web start",
+    "lint": "pnpm --filter web lint",
+    "typecheck": "pnpm --filter web typecheck",
+    "test": "pnpm --filter web test",
+    "test:e2e": "pnpm --filter web test:e2e",
+    "db:migrate": "pnpm --filter web db:migrate",
+    "db:generate": "pnpm --filter web db:generate",
+    "db:seed": "pnpm --filter web db:seed",
+    "db:studio": "pnpm --filter web db:studio",
+    "format": "pnpm --filter web format"
+  }
+}
