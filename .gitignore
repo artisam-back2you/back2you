@@ -19,6 +19,9 @@ dist/
 
 # Prisma
 apps/web/prisma/*.db
+# Generated Prisma client (Prisma 7 emits TS into the source tree; regenerated
+# on install via `prisma generate` — never commit generated code).
+apps/web/src/generated/
 
 # Testing
 coverage/

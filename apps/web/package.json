@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "next dev --turbopack",
+    "postinstall": "prisma generate",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -16,13 +17,18 @@
     "format:check": "prettier --check . --ignore-path ../../.gitignore",
     "test": "echo \"[web] no unit tests yet — Vitest lands with issue #2 (DAL/auth). Skipping.\" && exit 0",
     "test:e2e": "echo \"[web] no e2e tests yet — Playwright lands with a later issue. Skipping.\" && exit 0",
-    "db:migrate": "echo \"[web] db:migrate placeholder — Prisma + pgvector arrive with issue #3.\" && exit 0",
-    "db:generate": "echo \"[web] db:generate placeholder — Prisma client arrives with issue #3.\" && exit 0",
-    "db:seed": "echo \"[web] db:seed placeholder — seed script arrives with issue #3.\" && exit 0",
-    "db:studio": "echo \"[web] db:studio placeholder — Prisma Studio arrives with issue #3.\" && exit 0"
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:generate": "prisma generate",
+    "db:seed": "prisma db seed",
+    "db:studio": "prisma studio"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "^7.8.0",
+    "@prisma/client": "^7.8.0",
     "next": "16.2.10",
+    "pg": "^8.22.0",
+    "pgvector": "^0.3.0",
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "server-only": "0.0.1"
@@ -31,13 +37,17 @@
     "@eslint/js": "9.39.5",
     "@tailwindcss/postcss": "4.3.2",
     "@types/node": "26.1.1",
+    "@types/pg": "^8.20.0",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
+    "dotenv": "^17.4.2",
     "eslint": "9.39.5",
     "eslint-config-next": "16.2.10",
     "eslint-config-prettier": "10.1.8",
     "prettier": "3.9.5",
+    "prisma": "^7.8.0",
     "tailwindcss": "4.3.2",
+    "tsx": "^4.23.1",
     "typescript": "5.9.3",
     "typescript-eslint": "8.64.0"
   }

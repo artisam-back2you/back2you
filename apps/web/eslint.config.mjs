@@ -18,7 +18,7 @@ import tseslint from "typescript-eslint";
  */
 export default tseslint.config(
   {
-    ignores: [".next/**", "out/**", "next-env.d.ts"],
+    ignores: [".next/**", "out/**", "next-env.d.ts", "src/generated/**"],
   },
   js.configs.recommended,
   ...nextCoreWebVitals,
