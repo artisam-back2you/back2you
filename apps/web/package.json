@@ -30,6 +30,7 @@
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^7.8.0",
     "@t3-oss/env-nextjs": "0.13.11",
+    "maplibre-gl": "^5.9.0",
     "next": "16.2.10",
     "pg": "^8.22.0",
     "pgvector": "^0.3.0",

@@ -32,4 +32,5 @@ export {
 } from "./errors";
 
 export * as items from "./items";
+export * as locations from "./locations";
 export * as admin from "./admin";

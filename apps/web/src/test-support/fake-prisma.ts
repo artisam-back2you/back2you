@@ -123,11 +123,13 @@ export interface FakePrisma {
   tenant: ModelStore;
 }
 
-export function makeFakePrisma(seed: { items?: Row[] } = {}): FakePrisma {
+export function makeFakePrisma(
+  seed: { items?: Row[]; locations?: Row[] } = {},
+): FakePrisma {
   return {
     item: makeModelStore(seed.items ?? []),
     itemPhoto: makeModelStore(),
-    location: makeModelStore(),
+    location: makeModelStore(seed.locations ?? []),
     tracker: makeModelStore(),
     trackerBatch: makeModelStore(),
     claim: makeModelStore(),
