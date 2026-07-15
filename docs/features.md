@@ -4,6 +4,42 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-16 — Locations & maps (issue #7)
+
+Location management with map pins (MapLibre GL) behind a provider abstraction.
+Stacked on the DAL/RBAC spine (issue #4).
+
+- **Locations DAL (`apps/web/src/server/dal/locations.ts`):** tenant-scoped
+  `list/get/create/update/delete`, each following the mandatory pattern
+  (`requireContext` → `requireCan('location:manage')` → `scoped().location` →
+  `writeAudit`). Staff+. Cross-tenant ids resolve to `NotFoundError` (no IDOR
+  oracle). Mutations are audited.
+- **Shared Zod schemas (`.../lib/schemas/location.ts`):** isomorphic (DAL +
+  routes + client form). `name` required; optional `description/building/room`;
+  WGS-84 coordinates (`latitude −90..90`, `longitude −180..180`), both-or-neither,
+  `.strict()`. Enforced at the DAL boundary too (defense in depth).
+- **API (SPEC §10.6):** `GET/POST /api/locations`, `PATCH/DELETE
+  /api/locations/:id` — Staff, tenant-scoped, standard `{ data, error, meta }`
+  envelope. Handlers validate input, enforce same-origin on mutations (CSRF,
+  AGENT §5), and never leak internals.
+- **`/locations` page (`app/(app)/locations`):** list + create/edit/delete +
+  MapLibre map. `MapView.tsx` is a reusable, client-only map (loaded via
+  `next/dynamic({ ssr: false })`) with pin-drop lat/lng capture, selectable
+  markers, a floating glass info panel + "Open in Maps" (BRAND §5), and
+  `prefers-reduced-motion` support.
+- **Provider abstraction (`.../lib/maps/style.ts`):** MapTiler / Protomaps
+  selected via `NEXT_PUBLIC_MAP_TILE_PROVIDER` + publishable
+  `NEXT_PUBLIC_MAP_TILE_KEY` (browser tile key — not a server secret). No key →
+  a self-contained neutral fallback style so dev/build work without an account.
+- **CSP (`next.config.ts`):** allow-listed `api.maptiler.com` +
+  `api.protomaps.com` in `connect-src`/`img-src`, and `worker-src blob:` for
+  MapLibre's parser worker.
+- **Tests (Vitest):** `locations.test.ts` proves cross-tenant read/update/delete
+  are denied, RBAC denies non-Staff, and Zod rejects out-of-range lat/lng.
+  Full suite: 112 unit tests pass. `typecheck`, `lint`, `build` all pass (build
+  needs a `DATABASE_URL`, dummy is fine — the Prisma singleton imports without
+  connecting, per the existing test/CI convention).
+
 ## 2026-07-15 — Data Access Layer, RBAC & tenant isolation (issue #4)
 
 The security spine: authorization lives in the DAL (never only in `proxy.ts`),
