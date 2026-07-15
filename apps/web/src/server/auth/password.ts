@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 
-import { Algorithm, hash, verify } from "@node-rs/argon2";
+import { hash, verify } from "@node-rs/argon2";
 
 /**
  * Password hashing (SPEC §9, AGENT.md §5).
@@ -25,7 +25,9 @@ import { Algorithm, hash, verify } from "@node-rs/argon2";
  * each hash string and read back at verify time).
  */
 export const ARGON2_OPTIONS = {
-  algorithm: Algorithm.Argon2id,
+  // `algorithm` is intentionally omitted: @node-rs/argon2 defaults to Argon2id
+  // (verified: the encoded hash begins `$argon2id$`). We avoid importing the
+  // `Algorithm` const enum, which is incompatible with `verbatimModuleSyntax`.
   /** 19 MiB, expressed in KiB (19 * 1024). */
   memoryCost: 19_456,
   /** Iterations (time cost). */

@@ -1,6 +1,6 @@
 import "dotenv/config";
 
-import { Algorithm, hash } from "@node-rs/argon2";
+import { hash } from "@node-rs/argon2";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 import { PrismaClient } from "../src/generated/prisma/client";
@@ -21,8 +21,8 @@ import { Role } from "../src/generated/prisma/enums";
  */
 
 // argon2id params — mirror src/server/auth/password.ts (mem 19 MiB, t=3, p=1).
+// `algorithm` omitted: @node-rs/argon2 defaults to Argon2id.
 const ARGON2_OPTIONS = {
-  algorithm: Algorithm.Argon2id,
   memoryCost: 19_456,
   timeCost: 3,
   parallelism: 1,
