@@ -1,8 +1,24 @@
 import "server-only";
 
 /**
- * Session, password (argon2id), and RBAC policy (AGENT.md §5, SPEC §9).
- * Placeholder for the scaffold; the session store, login flow, and the central
- * `can(user, action, resource?)` policy module are implemented in the auth epic.
+ * Auth barrel (AGENT.md §5, SPEC §9).
+ *
+ * Session resolution (`getCurrentUser()` / `resolveCurrentUser()`) and the
+ * central RBAC policy (`can()`) live here. Password hashing + login/session
+ * issuance land with the auth epic (issue #5); this module already exposes the
+ * resolution + policy seams the DAL depends on.
  */
-export const AUTH_PLACEHOLDER = "auth-lands-in-later-issue" as const;
+
+export {
+  getCurrentUser,
+  resolveCurrentUser,
+  hashSessionToken,
+  type AuthUser,
+} from "./context";
+export {
+  can,
+  isSuperAdmin,
+  ALL_ACTIONS,
+  type Action,
+  type ResourceRef,
+} from "./rbac";

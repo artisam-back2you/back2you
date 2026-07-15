@@ -4,6 +4,46 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-15 — Data Access Layer, RBAC & tenant isolation (issue #4)
+
+The security spine: authorization lives in the DAL (never only in `proxy.ts`),
+and every DB touch resolves session → checks RBAC → injects `tenantId`. Stacked
+on issue #3.
+
+- **Auth context (`apps/web/src/server/auth/context.ts`):** `getCurrentUser()`
+  (server-only) resolves the session — hashes the opaque cookie token (SHA-256),
+  looks up `Session`, verifies expiry + active user, and projects
+  `{ userId, role, tenantId }`. Fails closed (`null`) with no valid session.
+  Session *issuance* is issue #5; the pure `resolveCurrentUser(deps)` + a test
+  seam (`__setTestCurrentUser`) allow fake user contexts without a cookie/DB.
+- **RBAC policy (`.../auth/rbac.ts`):** central `can(user, action, resource?)`
+  implementing the SPEC §2 matrix for all four roles as a typed `Action` union
+  (tenant CRUD, user manage, branding, item CRUD, photo upload, locations,
+  claims, tracker issue/register, search, reports). Defense-in-depth
+  tenant-boundary check for non-SuperAdmin. No ad-hoc role checks elsewhere.
+- **Tenant scoping (`.../dal/scoped.ts`):** `scoped(prisma, ctx)` returns a
+  Prisma facade that injects `tenantId` into every read/write **by construction**
+  (spread-last so client input can't override it); a missing filter is
+  impossible to express. Throws `TenantScopeError` for null-tenant (SuperAdmin)
+  callers, forcing them onto explicit admin functions.
+- **DAL (`.../dal/`):** `context.ts` (`requireContext` fail-closed +
+  `requireCan`), `items.ts` (representative resource module: context → can →
+  scoped → audit), `admin.ts` (explicit SuperAdmin cross-tenant fns, never via
+  `scoped()`), `audit.ts` (minimal mutation audit-writer seam), `errors.ts`
+  (DAL error taxonomy). All server-only.
+- **Envelope (`.../lib/response.ts`):** `{ data, error, meta }` with stable safe
+  codes; unknown throwables and `TENANT_SCOPE` collapse to a generic 500 (no
+  internal leakage).
+- **Tenant resolution (`.../lib/tenant.ts`):** server-side, by host (custom
+  domain / subdomain) or `?t=slug`; disabled tenants never resolve.
+- **Tests (Vitest, 98 green):** `pnpm test` now runs `vitest run`. Prove
+  cross-tenant read + write are denied via the scoped DAL, `can()` matches the
+  SPEC §2 matrix (table-driven), a session-less mutation is rejected
+  (fail-closed), and SuperAdmin cross-tenant works only through the explicit
+  admin function. Prisma is mocked (fake client + injected context) — no DB.
+
+---
+
 ## 2026-07-15 — Data model, Prisma 7 schema & pgvector migration (issue #3)
 
 The data spine every later epic builds on. Stacked on issue #1.
