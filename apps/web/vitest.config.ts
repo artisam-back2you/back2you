@@ -26,6 +26,17 @@ export default defineConfig({
     env: {
       DATABASE_URL: "postgresql://test:test@localhost:5432/test?schema=public",
       SESSION_COOKIE_NAME: "b2y_session",
+      // The storage service imports the validated `env` module, so the S3/Redis
+      // required vars must be present. These are dummy values — `getSignedUrl`
+      // signs locally (no network), and integration tests point them at a live
+      // MinIO explicitly.
+      REDIS_URL: "redis://localhost:6379",
+      S3_ENDPOINT: "http://localhost:9000",
+      S3_REGION: "us-east-1",
+      S3_BUCKET: "back2you",
+      S3_ACCESS_KEY_ID: "test-access-key",
+      S3_SECRET_ACCESS_KEY: "test-secret-key",
+      S3_FORCE_PATH_STYLE: "true",
     },
   },
 });

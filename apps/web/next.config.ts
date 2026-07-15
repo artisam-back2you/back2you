@@ -11,18 +11,28 @@ import type { NextConfig } from "next";
  *
  * `'unsafe-inline'` for style-src is required by Tailwind v4 / next/font inline
  * styles; scripts stay on `'self'`. Tighten with per-request nonces post-MVP.
+ *
+ * Map tiles (issue #7): MapLibre GL fetches vector tiles / styles / glyphs from
+ * the configured provider in the browser, so the provider hosts are allow-listed
+ * in `connect-src` + `img-src` (kept in lockstep with `MAP_PROVIDER_HOSTS` in
+ * `src/lib/maps/style.ts`). MapLibre also runs its parser in a Web Worker created
+ * from a `blob:` URL — hence `worker-src blob:`. With no provider key the app
+ * uses a self-contained neutral style that needs none of these hosts.
  */
+const mapTileHosts = "https://api.maptiler.com https://api.protomaps.com";
+
 const contentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
   "object-src 'none'",
-  "img-src 'self' data: blob:",
+  `img-src 'self' data: blob: ${mapTileHosts}`,
   "font-src 'self' https://fonts.gstatic.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "script-src 'self'",
-  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  `connect-src 'self' ${mapTileHosts}`,
   "upgrade-insecure-requests",
 ]
   .join("; ")
