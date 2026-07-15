@@ -87,12 +87,19 @@ export const env = createEnv({
   },
 
   /**
-   * Client (browser-exposed) variables. Intentionally EMPTY — Back2You has no
-   * public config yet, and secrets must never become `NEXT_PUBLIC_*`
-   * (AGENT.md §1, §15 "Things NOT to do"). Add `NEXT_PUBLIC_*` keys here only
-   * when a value is provably non-sensitive.
+   * Client (browser-exposed) variables. Secrets must NEVER become `NEXT_PUBLIC_*`
+   * (AGENT.md §1, §15). The only values here are the map tile provider + its
+   * public tile key: MapLibre runs in the browser and fetches tiles directly, so
+   * the tile key is inherently client-visible. MapTiler / Protomaps keys are
+   * publishable, domain-restrictable tokens — not server secrets. The server
+   * secrets (`MAP_TILE_KEY`, DB, S3, Voyage, Meta) stay server-only above.
    */
-  client: {},
+  client: {
+    NEXT_PUBLIC_MAP_TILE_PROVIDER: z
+      .enum(["maptiler", "protomaps", "none"])
+      .default("none"),
+    NEXT_PUBLIC_MAP_TILE_KEY: z.string().min(1).optional(),
+  },
 
   /**
    * In the Next.js edge/runtime, `process.env` is not a plain object, so
@@ -123,6 +130,8 @@ export const env = createEnv({
     SEED_TENANT_SLUG: process.env.SEED_TENANT_SLUG,
     SEED_ADMIN_USERNAME: process.env.SEED_ADMIN_USERNAME,
     SEED_ADMIN_PASSWORD: process.env.SEED_ADMIN_PASSWORD,
+    NEXT_PUBLIC_MAP_TILE_PROVIDER: process.env.NEXT_PUBLIC_MAP_TILE_PROVIDER,
+    NEXT_PUBLIC_MAP_TILE_KEY: process.env.NEXT_PUBLIC_MAP_TILE_KEY,
   },
 
   /**
