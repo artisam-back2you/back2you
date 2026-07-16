@@ -28,9 +28,11 @@ export {
   ForbiddenError,
   NotFoundError,
   ValidationError,
+  ConflictError,
   TenantScopeError,
 } from "./errors";
 
 export * as items from "./items";
+export * as itemPhotos from "./item-photos";
 export * as locations from "./locations";
 export * as admin from "./admin";

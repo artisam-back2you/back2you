@@ -72,6 +72,18 @@ export class ValidationError extends DalError {
 }
 
 /**
+ * The request is well-formed and authorized, but conflicts with the resource's
+ * current state — e.g. an illegal item status transition (SPEC §5.1 state
+ * machine). Distinct from validation (400): the input is valid in isolation, it
+ * just isn't allowed from the current state. Maps to HTTP 409.
+ */
+export class ConflictError extends DalError {
+  constructor(message = "The request conflicts with the current state.") {
+    super(DalErrorCode.CONFLICT, 409, message);
+  }
+}
+
+/**
  * A tenant-scoped DAL path was invoked without a concrete `tenantId` (e.g. a
  * SuperAdmin whose `tenantId` is null used `scoped()` instead of an explicit
  * admin function). This is a programming error, not a user error — it must never
