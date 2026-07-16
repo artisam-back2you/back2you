@@ -33,7 +33,6 @@ jobs:
     name: Typecheck · Lint · Unit · Build · Audit
     runs-on: ubuntu-latest
     env:
-      SKIP_ENV_VALIDATION: "1"
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=public
       REDIS_URL: redis://localhost:6379
       S3_ENDPOINT: http://localhost:9000
@@ -65,6 +64,14 @@ jobs:
         run: pnpm test
 
       - name: Build
+        # SKIP_ENV_VALIDATION is scoped to THIS step only. Applied job-wide it
+        # makes the env module return raw strings (skipping zod transforms), so
+        # e.g. S3_FORCE_PATH_STYLE becomes "true" instead of boolean true and the
+        # AWS SDK's strict `=== true` check silently flips to virtual-hosted URLs
+        # — which breaks unit tests. `next build` skips validation via NEXT_PHASE
+        # anyway; this is just belt-and-suspenders for the build.
+        env:
+          SKIP_ENV_VALIDATION: "1"
         run: pnpm build
 
       # Fail the build on a HIGH or CRITICAL advisory (moderate/low are reported
