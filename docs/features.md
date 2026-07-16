@@ -4,6 +4,67 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-16 — Matching pipeline: Voyage embeddings + pgvector (issue #9)
+
+The matching brain (SPEC §6, §10.3; AGENT.md §7–§8). Photos embed into pgvector
+on attach; public image + hybrid-text search return threshold-gated, per-item
+matches — masked server-side. Fills the #8 embedding seam. Stacks on inventory
+(#8) and the pgvector data model (#3).
+
+- **Voyage client (`src/server/services/voyage.ts`, server-only):** multimodal
+  embeddings — `embedImage`/`embedText` with `input_type="document"` for indexing
+  and `"query"` for search. Enforces the correctness rules HERE: the returned
+  vector dimension MUST equal `VOYAGE_EMBED_DIM` (1024) or it throws
+  (`VoyageDimensionError`) rather than poisoning the index; a timeout +
+  bounded exponential backoff retries transient (429/5xx/network) failures and
+  fails fast on 4xx. No key → `VoyageNotConfiguredError` so callers degrade
+  gracefully. Key stays server-only.
+- **Indexing pipeline (`src/server/dal/embeddings.ts`):** `embedAndStorePhoto`
+  fetches the stored bytes, embeds as a `document`, and writes the vector via raw
+  `${toSql(v)}::vector` SQL (the column is Prisma-`Unsupported`) + `embeddingModel`
+  + `embeddedAt`, pinned to the photo's tenant. Best-effort by contract — a
+  failure returns a result (never throws) and leaves `embeddedAt = null` for the
+  `backfillPendingEmbeddings` retry job (which also re-embeds on a model/dim
+  change; never mixes dims). The #8 seam (`embedding-queue.ts`) now embeds INLINE
+  for the MVP by delegating here — call site unchanged.
+- **Search DAL (`src/server/dal/search.ts`):** PUBLIC, tenant-scoped (explicit
+  `tenantId` — search is anonymous). Image → cosine KNN (`<=>`) aggregated per
+  item (`MIN` distance) over `AVAILABLE`, embedding-bearing photos (SPEC §5.4).
+  Text → HYBRID max-fusion of the same semantic KNN and a Postgres full-text
+  search (`to_tsvector`/`plainto_tsquery`/`ts_rank`, no extension) over
+  name/description/category — so text search still works during a Voyage outage.
+  Distance→similarity, tenant-tunable threshold → "no confident match" below it.
+- **Masking (`src/lib/search.ts`, isomorphic):** the server-computed MASKED
+  projection (SPEC §6 privacy rule, AGENT.md §7): a match carries ONLY a
+  non-reversible `ref`, confidence bucket (likely/possible), rounded similarity,
+  category, approximate area, and found-date — never the item name, exact
+  location, or a photo. Confidence bucketing + tenant knobs (min/likely
+  similarity, max results) resolved from `Tenant.settings`, clamped.
+- **API (SPEC §10.3):** `POST /api/search/text` (JSON `{q}`) and `POST
+  /api/search/image` (raw image body: allow-list + size cap + magic-byte check;
+  query image is never stored, AGENT.md §7). Both resolve the tenant from the
+  request (host / `?t`), are rate-limited per tenant+IP (Redis sliding window,
+  fails OPEN), and return the masked envelope with a `degraded` flag.
+- **Attach-latency guard (review):** the inline embed on `POST
+  /api/items/:id/photos` is TIME-BOXED — the seam passes `maxAttempts: 1` +
+  an 8 s timeout, so a slow/down Voyage delays attach by at most ~8 s instead of
+  the full `3 × 15 s` retry budget; the photo keeps `embeddedAt = null` and is
+  re-embedded with the generous default retries by `backfillPendingEmbeddings`.
+- **Tests (Vitest, +28 → 254 green):** Voyage dim-enforcement / retry-backoff /
+  fail-fast / not-configured; masking + threshold gating + tunable config;
+  embedding best-effort (skip/not-found/failed-never-throws/store) + bounded
+  inline options forwarded to the embedder; search threshold gating, per-item
+  KNN, hybrid fusion ordering, graceful degradation, and the privacy invariant
+  (no name/id leak). `typecheck`, `lint`, `build` pass.
+- **Live-verified** against pgvector Postgres + MinIO: the exact `::vector` store
+  + cosine KNN (`<=>`, `MIN`, `AVAILABLE`/tenant filters) ranked the near item at
+  distance 0.005 and gated the far item at 0.90; the `AVAILABLE` filter excluded
+  an archived item; FTS matched correctly. Through the running app: text search
+  returned masked matches (no name/id leak) with FTS working WITHOUT a Voyage key
+  (`degraded: true`), image search degraded to an empty 200, input validation
+  (415/413/400) + unknown-tenant 404 held, and the per-IP limiter returned 429
+  past the threshold.
+
 ## 2026-07-16 — Inventory & item photos, staff dashboard (issue #8)
 
 The staff inventory experience — log/edit/close found items with multi-photo,
