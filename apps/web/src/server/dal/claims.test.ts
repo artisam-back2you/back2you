@@ -191,8 +191,9 @@ describe("getClaimByReference (public masked confirmation)", () => {
     expect(c.officeHours).toBe("Daily 10–4");
     expect(c.claimantFirstName).toBe("Jane");
     // Privacy: the confirmation never carries finder identity/contact fields.
+    const asObj = c as unknown as Record<string, unknown>;
     for (const k of ["finder", "loggedBy", "finderContact", "claimantContact"]) {
-      expect(k in (c as Record<string, unknown>)).toBe(false);
+      expect(k in asObj).toBe(false);
     }
   });
 

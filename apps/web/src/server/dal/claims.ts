@@ -295,8 +295,11 @@ export async function processClaim(
   const now = new Date();
 
   await ctx.prisma.$transaction(async (tx) => {
-    await tx.claim.updateMany({
-      where: { id, tenantId },
+    // Compare-and-swap: only advance a claim that is STILL in `from`, so two
+    // concurrent staff actions can't both apply (last-write-wins) — mirrors the
+    // atomic item reservation in `initiateClaim`.
+    const moved = await tx.claim.updateMany({
+      where: { id, tenantId, status: from as ClaimStatus },
       data: {
         status: target as ClaimStatus,
         processedById: ctx.user.userId,
@@ -305,6 +308,9 @@ export async function processClaim(
         ...(target === "COLLECTED" ? { collectedAt: now } : {}),
       },
     });
+    if (moved.count === 0) {
+      throw new ConflictError("This claim was just updated by someone else.");
+    }
     if (itemStatus) {
       await tx.item.updateMany({
         where: { id: (current as { itemId: string }).itemId, tenantId },

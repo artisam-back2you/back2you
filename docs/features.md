@@ -43,7 +43,7 @@ matching/search work (#9; the public entry point is #10's "Start a claim").
 - **Staff Claim Center (`app/(app)/claims`):** the queue with an "Open" view and
   per-status filters, showing claimant contact (staff broker the return) and only
   the LEGAL next actions per claim; added "Claims" to the dashboard nav.
-- **Tests (Vitest, +24 → 277 green):** the claim machine (happy path, reject/
+- **Tests (Vitest, +23 → 284 green):** the claim machine (happy path, reject/
   expire, illegal skips, terminal, item coupling), and the DAL — initiate
   (ref→item, reserve, guest claimant, atomic-race Conflict, validation),
   process (verify/collect/reject with item coupling, illegal→Conflict, RBAC
