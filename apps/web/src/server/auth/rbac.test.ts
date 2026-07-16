@@ -33,6 +33,7 @@ const EXPECTED: Record<Action, [boolean, boolean, boolean, boolean]> = {
   search: [A, A, A, A],
   "claim:initiate": [A, A, A, A],
   "reports:view": [A, A, A, _],
+  "audit:read": [A, A, _, _],
 };
 
 const USERS: Record<number, AuthUser> = {

@@ -30,6 +30,7 @@ const NAV: NavItem[] = [
   { href: "/inventory", label: "Inventory", icon: "inventory_2" },
   { href: "/claims", label: "Claims", icon: "assignment_turned_in" },
   { href: "/locations", label: "Locations", icon: "location_on" },
+  { href: "/reports", label: "Reports", icon: "monitoring" },
 ];
 
 function roleLabel(role: string): string {

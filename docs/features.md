@@ -4,6 +4,47 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-16 — Reports, auditing & CSV export (issue #16)
+
+Tenant/role-scoped reporting over the now-complete inventory (#8) + claims (#11):
+inventory health, claim throughput, streamed CSV export, and a read-only audit
+trail (SPEC §10.6, §12; AGENT.md §7).
+
+- **Aggregation lib (`src/lib/reports.ts`, isomorphic):** `computeInventoryReport`
+  (counts by status/category/location, aging = AVAILABLE/PENDING older than 30d,
+  returned-today) and `computeClaimsReport` (collected/rejected, rejection rate,
+  avg time-to-return). PURE functions → the report math is unit-tested without a
+  DB and the DAL just feeds them the tenant's rows.
+- **Reports DAL (`src/server/dal/reports.ts`):** `inventoryReport` / `claimsReport`
+  (`reports:view`, Staff+), `listAuditLog` (`audit:read`, Admin+, read-only), and
+  `inventory/claimsExportRows` — all through the tenant-scoped context, so a
+  report can never span tenants. Reads bounded per-tenant rows and aggregates
+  in-process (moves to SQL `groupBy` at scale).
+- **RBAC:** added the `audit:read` action (SUPER_ADMIN, ADMIN) to the central
+  matrix + its independent conformance test; the write-side `writeAudit` (from
+  #4, already capturing actor/tenant/IP/UA/diff) needed no change.
+- **Scoped facade:** `auditLog` added to the tenant-scoped model list so audit
+  reads are tenant-injected by construction.
+- **API (SPEC §10.6):** `GET /api/reports/inventory`, `/claims` (Staff),
+  `/audit` (Admin), and `/export?type=inventory|claims` — a **streamed** CSV
+  (authorizes + scopes BEFORE the 200 stream; `csvField` from #8 neutralizes
+  formula injection).
+- **`/reports` page:** inventory stat tiles + category/location breakdown bars,
+  claims throughput tiles, CSV export buttons, and — for Admins only — the
+  read-only audit table (actor / action / entity / IP / time). "Reports" added
+  to the dashboard nav.
+- **Tests (Vitest, +10 → 298 green):** the report math (status/category/location
+  buckets, aging, returned-today, rejection rate, avg-time-to-return, empty
+  cases) and the DAL gating (`reports:view` denies Default; `audit:read` denies
+  Staff; tenant isolation). `typecheck`, `lint`, `build` pass.
+- **Live-verified** against Postgres: after seeding items + a collected and a
+  rejected claim, the inventory report showed AVAILABLE=2/RETURNED=1 +
+  returned-today=1, and the claims report 1 collected / 1 rejected / 50%
+  rejection; both CSV exports streamed with correct headers/rows (bad `type` →
+  400); the Admin audit trail listed all privileged actions
+  (`auth.login.success`, `item.create`, every `claim.*`) with actor + diff; and
+  `/reports` rendered 200 for an admin while 307→`/login` unauthenticated.
+
 ## 2026-07-16 — Claims lifecycle (issue #11)
 
 The end-to-end claim flow (SPEC §5.2, §8.1–2, §10.4, §17.3): a Default user

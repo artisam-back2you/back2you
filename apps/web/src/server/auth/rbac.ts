@@ -47,7 +47,9 @@ export type Action =
   // SPEC §2: Initiate a claim
   | "claim:initiate"
   // SPEC §2: View reports/audit
-  | "reports:view";
+  | "reports:view"
+  // SPEC §12: Read the audit trail — Admin only (read-only UI)
+  | "audit:read";
 
 const { SUPER_ADMIN, ADMIN, STAFF, DEFAULT } = Role;
 
@@ -72,6 +74,7 @@ const MATRIX: Record<Action, readonly Role[]> = {
   search: [SUPER_ADMIN, ADMIN, STAFF, DEFAULT],
   "claim:initiate": [SUPER_ADMIN, ADMIN, STAFF, DEFAULT],
   "reports:view": [SUPER_ADMIN, ADMIN, STAFF],
+  "audit:read": [SUPER_ADMIN, ADMIN],
 };
 
 /** Optional resource context for the defense-in-depth tenant-boundary check. */
