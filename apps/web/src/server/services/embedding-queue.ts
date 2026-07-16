@@ -13,14 +13,24 @@ import { embedAndStorePhoto } from "@/server/dal/embeddings";
  * The queue abstraction is retained so a later change can swap the body for a
  * real BullMQ enqueue without touching the call site.
  *
+ * LATENCY (review #9): this runs on the awaited `POST /api/items/:id/photos`
+ * request path, so the inline Voyage call is TIME-BOXED — a single attempt with
+ * a short timeout. A slow/down Voyage therefore delays attach by at most
+ * `INLINE_EMBED_TIMEOUT_MS`, not the client's full `3 × 15s` retry budget; the
+ * photo simply keeps `embeddedAt = null` and is re-embedded (with the generous
+ * default retries) by `backfillPendingEmbeddings`. This keeps immediate indexing
+ * for the healthy path without coupling attach latency to Voyage availability.
+ *
  * Contract (unchanged since #8):
  *   - Input: the `ItemPhoto.id` just created (tenant-scoped by the caller).
  *   - MUST NOT throw for the caller's happy path — a failed embedding must never
- *     abort item/photo creation (AGENT.md §8: the photo keeps `embeddedAt = null`
- *     and is retried by the backfill job). Errors are swallowed here AND the DAL
- *     wraps the call defensively.
+ *     abort item/photo creation. Errors are swallowed here AND the DAL wraps the
+ *     call defensively.
  *   - Returns whether a vector was written so callers/metrics can observe it.
  */
+
+/** Single attempt, short timeout — the inline attach path must not hang. */
+const INLINE_EMBED_TIMEOUT_MS = 8_000;
 
 export interface EnqueueEmbeddingResult {
   /** Whether a real embedding vector was written for the photo. */
@@ -28,13 +38,16 @@ export interface EnqueueEmbeddingResult {
 }
 
 /**
- * Embed a freshly-attached item photo (inline for the MVP). Never throws.
+ * Embed a freshly-attached item photo (inline, time-boxed, for the MVP). Never
+ * throws.
  */
 export async function enqueueEmbedding(
   itemPhotoId: string,
 ): Promise<EnqueueEmbeddingResult> {
   try {
-    const result = await embedAndStorePhoto(itemPhotoId);
+    const result = await embedAndStorePhoto(itemPhotoId, {
+      voyageOptions: { maxAttempts: 1, timeoutMs: INLINE_EMBED_TIMEOUT_MS },
+    });
     return { enqueued: result.status === "embedded" };
   } catch {
     // Belt-and-braces: embedAndStorePhoto already returns (not throws) on

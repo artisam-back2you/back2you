@@ -45,11 +45,17 @@ matches — masked server-side. Fills the #8 embedding seam. Stacks on inventory
   query image is never stored, AGENT.md §7). Both resolve the tenant from the
   request (host / `?t`), are rate-limited per tenant+IP (Redis sliding window,
   fails OPEN), and return the masked envelope with a `degraded` flag.
-- **Tests (Vitest, +27 → 253 green):** Voyage dim-enforcement / retry-backoff /
+- **Attach-latency guard (review):** the inline embed on `POST
+  /api/items/:id/photos` is TIME-BOXED — the seam passes `maxAttempts: 1` +
+  an 8 s timeout, so a slow/down Voyage delays attach by at most ~8 s instead of
+  the full `3 × 15 s` retry budget; the photo keeps `embeddedAt = null` and is
+  re-embedded with the generous default retries by `backfillPendingEmbeddings`.
+- **Tests (Vitest, +28 → 254 green):** Voyage dim-enforcement / retry-backoff /
   fail-fast / not-configured; masking + threshold gating + tunable config;
-  embedding best-effort (skip/not-found/failed-never-throws/store); search
-  threshold gating, per-item KNN, hybrid fusion ordering, graceful degradation,
-  and the privacy invariant (no name/id leak). `typecheck`, `lint`, `build` pass.
+  embedding best-effort (skip/not-found/failed-never-throws/store) + bounded
+  inline options forwarded to the embedder; search threshold gating, per-item
+  KNN, hybrid fusion ordering, graceful degradation, and the privacy invariant
+  (no name/id leak). `typecheck`, `lint`, `build` pass.
 - **Live-verified** against pgvector Postgres + MinIO: the exact `::vector` store
   + cosine KNN (`<=>`, `MIN`, `AVAILABLE`/tenant filters) ranked the near item at
   distance 0.005 and gated the far item at 0.90; the `AVAILABLE` filter excluded

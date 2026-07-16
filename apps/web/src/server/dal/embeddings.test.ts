@@ -65,6 +65,22 @@ describe("embedAndStorePhoto", () => {
     expect(r.status).toBe("not_found");
   });
 
+  it("forwards bounded voyageOptions to the embedder (time-boxed inline path)", async () => {
+    const db = makeDb();
+    const embed = vi.fn(async () => [0.1, 0.2, 0.3]);
+    await embedAndStorePhoto("p1", {
+      prisma: db as unknown as PrismaClient,
+      getBytes: vi.fn(async () => new Uint8Array([1])),
+      embed: embed as unknown as EmbeddingDeps["embed"],
+      voyageConfigured: () => true,
+      voyageOptions: { maxAttempts: 1, timeoutMs: 8000 },
+    });
+    expect(embed).toHaveBeenCalledWith(expect.anything(), "image/jpeg", "document", {
+      maxAttempts: 1,
+      timeoutMs: 8000,
+    });
+  });
+
   it("NEVER throws on an embed failure — returns status=failed, no write", async () => {
     const db = makeDb();
     const embed = vi.fn(async () => {

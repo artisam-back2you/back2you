@@ -10,6 +10,7 @@ import {
   VoyageNotConfiguredError,
   embedImage,
   isVoyageConfigured,
+  type VoyageDeps,
 } from "@/server/services/voyage";
 
 /**
@@ -34,6 +35,12 @@ export interface EmbeddingDeps {
   getBytes?: typeof getObjectBytes;
   embed?: typeof embedImage;
   voyageConfigured?: () => boolean;
+  /**
+   * Bounds for the Voyage call (attempts/timeout). The inline attach path passes
+   * tight bounds so a slow/down Voyage can't hang the request; the durable
+   * backfill job uses the generous defaults for real retries.
+   */
+  voyageOptions?: Pick<VoyageDeps, "maxAttempts" | "timeoutMs">;
 }
 
 export type EmbedPhotoResult =
@@ -67,7 +74,12 @@ export async function embedAndStorePhoto(
 
   try {
     const bytes = await getBytes(photo.storageKey);
-    const vector = await embed(bytes, photo.contentType, "document");
+    const vector = await embed(
+      bytes,
+      photo.contentType,
+      "document",
+      deps.voyageOptions,
+    );
     const model = env.VOYAGE_EMBED_MODEL;
 
     // Raw write: the vector column is Prisma-`Unsupported`. Pinned to the
