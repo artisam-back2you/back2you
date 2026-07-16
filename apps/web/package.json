@@ -17,7 +17,8 @@
     "format:check": "prettier --check . --ignore-path ../../.gitignore",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "echo \"[web] no e2e tests yet — Playwright lands with a later issue. Skipping.\" && exit 0",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
@@ -45,6 +46,7 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
+    "@playwright/test": "^1.61.1",
     "@tailwindcss/postcss": "4.3.2",
     "@types/node": "26.1.1",
     "@types/nodemailer": "^8.0.1",

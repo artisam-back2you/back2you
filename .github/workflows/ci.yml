@@ -1,0 +1,152 @@
+name: CI
+
+# The Definition-of-Done gate (issue #20, SPEC §17.10, AGENT.md §10/§14).
+# Every PR and every push to an integration branch must pass BOTH jobs:
+#   quality  — typecheck → lint → unit tests → build → `pnpm audit` (high/critical)
+#   e2e      — migrate + seed a real stack, then Playwright smoke + security suites
+# Make both jobs Required status checks (branch protection) so a failure blocks merge.
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+
+# One in-flight run per ref; a new push cancels the previous run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Pin the toolchain (mirrors package.json `engines` / `packageManager`).
+  NODE_VERSION: "22"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Fast, service-free gate. Unit tests mock Prisma (see vitest.config.ts), and
+  # `next build` skips env validation in the production-build phase, so only
+  # dummy connection strings are needed here — nothing actually connects.
+  # ---------------------------------------------------------------------------
+  quality:
+    name: Typecheck · Lint · Unit · Build · Audit
+    runs-on: ubuntu-latest
+    env:
+      SKIP_ENV_VALIDATION: "1"
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=public
+      REDIS_URL: redis://localhost:6379
+      S3_ENDPOINT: http://localhost:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: back2you
+      S3_ACCESS_KEY_ID: ci-access-key
+      S3_SECRET_ACCESS_KEY: ci-secret-key
+      S3_FORCE_PATH_STYLE: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      # Fail the build on a HIGH or CRITICAL advisory (moderate/low are reported
+      # but do not block — tune via branch policy). Runs last so a red audit does
+      # not mask a code failure above.
+      - name: Audit (high/critical)
+        run: pnpm audit --audit-level=high
+
+  # ---------------------------------------------------------------------------
+  # End-to-end + security smoke against a REAL stack. Reuses the repo's own
+  # docker-compose (pgvector Postgres + Redis + MinIO + bucket init) so MinIO's
+  # server command and bucket creation are handled exactly as in local dev —
+  # bare GH service containers cannot override the MinIO entrypoint.
+  # ---------------------------------------------------------------------------
+  e2e:
+    name: E2E · Security smoke
+    runs-on: ubuntu-latest
+    env:
+      APP_URL: http://localhost:3000
+      SESSION_COOKIE_NAME: b2y_session
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/back2you?schema=public
+      REDIS_URL: redis://localhost:6379
+      S3_ENDPOINT: http://localhost:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: back2you
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin
+      S3_FORCE_PATH_STYLE: "true"
+      VOYAGE_EMBED_MODEL: voyage-multimodal-3.5
+      VOYAGE_EMBED_DIM: "1024"
+      NEXT_PUBLIC_MAP_TILE_PROVIDER: none
+      SEED_TENANT_SLUG: demo
+      SEED_ADMIN_USERNAME: admin
+      SEED_ADMIN_PASSWORD: ci-seed-password
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Start dev stack (Postgres/Redis/MinIO)
+        run: docker compose up -d
+
+      - name: Wait for services to be healthy
+        run: |
+          for i in $(seq 1 30); do
+            unhealthy=$(docker compose ps --format '{{.Service}} {{.Health}}' \
+              | grep -vE 'createbuckets' | grep -vE 'healthy$' | grep -c . || true)
+            if [ "$unhealthy" -eq 0 ]; then echo "all healthy"; exit 0; fi
+            sleep 2
+          done
+          echo "services did not become healthy" >&2
+          docker compose ps
+          docker compose logs --tail=50
+          exit 1
+
+      - name: Migrate + seed
+        run: |
+          pnpm db:deploy
+          pnpm db:seed
+
+      - name: Install Playwright browser (chromium)
+        run: pnpm --filter web exec playwright install --with-deps chromium
+
+      - name: Build
+        run: pnpm build
+
+      - name: E2E + security tests
+        run: pnpm test:e2e
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore

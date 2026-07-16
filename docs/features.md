@@ -4,6 +4,60 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-17 — Testing & CI pipeline (issue #20)
+
+The Definition-of-Done gate (SPEC §17.10; AGENT.md §10, §14). The per-feature
+unit suites already ship with each epic (408 tests across 44 files); this epic
+adds the CROSS-CUTTING harness that enforces them — a GitHub Actions pipeline
+plus a Playwright e2e + security smoke against a real stack.
+
+- **CI (`.github/workflows/ci.yml`):** two required jobs on every PR + push to
+  `develop`/`main`, cancel-in-progress per ref, least-privilege `contents: read`.
+  - **`quality`** (service-free — unit tests mock Prisma, `next build` skips env
+    validation): install (frozen lockfile) → **typecheck → lint → unit → build →
+    `pnpm audit --audit-level=high`**. The audit gate fails the build ONLY on a
+    HIGH/CRITICAL advisory (moderate/low are reported, not blocking), and runs
+    last so a red audit can't mask a code failure.
+  - **`e2e`**: brings up the repo's own `docker-compose` (pgvector Postgres +
+    Redis + MinIO + bucket init) — reused deliberately so MinIO's server command
+    and bucket creation work exactly as in dev (bare GH service containers can't
+    override the MinIO entrypoint) — then `migrate deploy` + `seed`, installs the
+    Chromium browser, builds, and runs the Playwright suites. The HTML report is
+    uploaded as an artifact on failure. Make both jobs **Required checks** in
+    branch protection to block merge on any failure.
+- **Playwright (`apps/web/playwright.config.ts`):** runs the SUITES against a
+  real built app (`pnpm start`) wired to the live stack. Because they share one
+  database they run **serially** (`workers: 1`); the port/host are overridable
+  (`E2E_PORT`/`E2E_BASE_URL`) for a dev whose 3000 is taken. `use.extraHTTPHeaders`
+  sets a same-origin `Origin` so API-level requests pass the CSRF guard by default
+  (the security suite overrides it to prove cross-origin rejection).
+- **E2E happy-path (`tests/e2e/claim-flow.spec.ts`):** the full lifecycle over
+  Postgres — staff logs a found item → a public user searches (text/FTS path,
+  which works WITHOUT a Voyage key) and gets a **masked** match (asserts the
+  projection is exactly `ref/confidence/similarity/category/area/foundAt` — no
+  name/photo leak) → initiates a claim (item reserved → `PENDING_CLAIM`) → staff
+  verify → approve → collect → the item is **RETURNED**.
+- **Security smoke (`tests/e2e/security.spec.ts`):** live HTTP assertions of the
+  boundaries the unit suites cover in isolation — unauthenticated staff API is
+  fail-closed (401), a cross-origin mutation is CSRF-rejected (403), the
+  per-username login **lockout** returns 429, upload presign rejects a non-image
+  content-type AND an oversized file (400), a tenant **Admin is denied the
+  SuperAdmin API** (403), and a foreign/unknown item id yields **404** (no IDOR
+  existence oracle — the rigorous cross-tenant proof stays in `dal/scoped.test.ts`).
+- **Browser smoke (`tests/e2e/smoke.spec.ts`):** the app boots and serves — the
+  login page renders, `/dashboard` is gated for anonymous visitors, and a staff
+  user logs in through the real form and lands in the authenticated shell.
+- **Wiring:** `@playwright/test` devDependency; `test:e2e` now runs `playwright
+  test` (was a placeholder); shared `tests/e2e/helpers.ts` reads the same
+  `SEED_ADMIN_*` env as `prisma/seed.ts` so CI and local stay in lockstep.
+- **Verified locally** against the docker stack (Postgres/Redis/MinIO): `pnpm
+  typecheck`, `lint`, `build`, and the **408-test** unit suite pass; the full
+  **11-test** Playwright suite (happy-path + security + browser smoke) passes
+  against the built app; `pnpm audit --audit-level=high` is green (2 moderate, 0
+  high/critical). Note: e2e login volume is well under the per-IP throttle on a
+  fresh Redis (CI); repeated local runs within 15 min can trip it — `docker
+  compose exec redis redis-cli flushall` resets it.
+
 ## 2026-07-16 — Trackers: QR ownership pre-tagging (issue #12)
 
 QR ownership pre-tagging (SPEC §5.1, §7, §10.5, §17.4; AGENT.md §7, §11). Admins
