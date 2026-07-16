@@ -55,6 +55,46 @@ seam), inventory (#8), and auth.
   where-matching. `typecheck`, `lint`, `build` pass. (Live-stack verification
   against Postgres + Redis still recommended before merge.)
 
+## 2026-07-16 — SuperAdmin console (issue #17)
+
+The platform-operator console (SPEC §2, §8.3, §10.6; AGENT.md §3) — cross-tenant
+provisioning, configuration, and a global system view, all OUTSIDE any single
+tenant scope. Builds on the DAL/RBAC spine (#4), theming (#15, for branding
+defaults), and auth.
+
+- **Admin DAL (`src/server/dal/admin/tenants.ts`, `.../admin/system.ts`):** all
+  functions are **SuperAdmin-gated** (`requireSuperAdmin`) and operate on the RAW
+  client with an explicit tenant id — never `scoped()` (SuperAdmin has
+  `tenantId = null`), exactly as AGENT.md §3 mandates for cross-tenant reach.
+  `adminListTenants`/`adminGetTenant` (+ usage counts), `adminCreateTenant`
+  (unique slug → `ConflictError`; seeds reference branding + default plan),
+  `adminUpdateTenant` (merges `plan`/feature-flags into `settings` while
+  PRESERVING other keys like office hours/thresholds), and
+  `adminSetTenantDisabled` (soft-delete via `disabledAt`). Every mutation is
+  audited (actor = SuperAdmin, target tenant in `entityId`). `adminSystemInfo`
+  reports the embedding model/dimension, integration booleans, and rollup counts
+  — read from the validated `env`, so **no secret is ever surfaced**.
+- **Plan + feature flags (`src/lib/schemas/admin.ts`, isomorphic):** `plan`
+  (`free`/`pro`/`enterprise`) and a known feature-flag set (`trackers`,
+  `messenger`, `mobile`) live in `Tenant.settings`. `.strict()` create/update
+  schemas — a slug is URL-safe, a host is a bare hostname (no scheme), an unknown
+  flag or key is rejected.
+- **API (`app/api/admin/**`):** `GET/POST /api/admin/tenants`,
+  `GET/PATCH /api/admin/tenants/:id`, `POST /api/admin/tenants/:id/status`
+  (enable/disable), `GET /api/admin/system` — same-origin (CSRF) on every
+  mutation; authorization lives in the DAL.
+- **Console (`app/(admin)/**`):** a dedicated `(admin)` layout that **gates the
+  whole `/admin` tree to SUPER_ADMIN** before any chrome renders (own minimal
+  shell — it sits outside tenant scope), `/admin/tenants` (list + provision),
+  `/admin/tenants/[id]` (configure name/host/plan/flags + enable/disable + usage),
+  and `/admin/system` (embedding config, integration status, platform counts).
+- **Tests (Vitest, +16 → 408 green):** the headline security AC — Admin/Staff/
+  Default are denied on **every** admin function — plus provisioning (unique slug,
+  reference-branding default, audit), the settings merge (flags/plan updated,
+  other keys preserved), disable/enable, usage counts, and the `.strict()`
+  schemas (slug/host/plan/flag validation). `typecheck`, `lint`, `build` pass.
+  (Live-stack verification against Postgres still recommended before merge.)
+
 ## 2026-07-16 — Notifications (in-app / email / push seam) (issue #13)
 
 The notification dispatch layer (SPEC §5.2, §7, §11; AGENT.md §7) — the delivery
