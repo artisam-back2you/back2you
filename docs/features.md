@@ -4,6 +4,59 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-16 — Claims lifecycle (issue #11)
+
+The end-to-end claim flow (SPEC §5.2, §8.1–2, §10.4, §17.3): a Default user
+claims a matched item and gets a reference + collection instructions; staff
+verify → approve → mark collected via a server-enforced state machine that
+couples the item status transactionally. Stacks on inventory (#8) and the
+matching/search work (#9; the public entry point is #10's "Start a claim").
+
+- **Claim state machine (`src/lib/claim-status.ts`, isomorphic):** the SPEC §5.1
+  lifecycle `INITIATED→VERIFIED→APPROVED→COLLECTED`, with `REJECTED`/`EXPIRED`
+  from any open state; terminal states are dead-ends. Enforced in the DAL,
+  mirrored by the staff UI. `itemStatusForClaim` maps a claim status to the item
+  status it implies (INITIATED→PENDING_CLAIM, COLLECTED→RETURNED,
+  REJECTED/EXPIRED→AVAILABLE) so the coupling has ONE source of truth.
+- **Claims DAL (`src/server/dal/claims.ts`):** PUBLIC `initiateClaim` (anonymous —
+  like search it takes an explicit `tenantId`): resolves the masked item ref to
+  an AVAILABLE item, upserts a **guest `DEFAULT` user** (contact-derived
+  username, unusable password hash so it can never log in) to satisfy the
+  claimant FK and carry broker-able contact, mints a unique collision-checked
+  `CLM-XXXX-XXXX` reference, and — in ONE `$transaction` — reserves the item
+  (AVAILABLE→PENDING_CLAIM, so two claims can't both reserve it) and creates the
+  INITIATED claim. `getClaimByReference` returns the masked confirmation (never
+  the finder's identity). STAFF `listClaims`/`getClaim`/`processClaim` go through
+  the tenant-scoped, `claim:process`-gated context; `processClaim` enforces the
+  machine as a **compare-and-swap** (only advances a claim still in the expected
+  state, so concurrent staff actions can't race), couples the item status
+  transactionally, and audits every decision.
+- **API (SPEC §10.4):** `POST /api/claims` (public, tenant-resolved,
+  rate-limited per tenant+IP, fails open), `GET /api/claims` (staff queue,
+  `?status=`), `GET`/`PATCH /api/claims/:id` (staff detail / process, same-origin
+  CSRF), and `GET /api/claims/reference/:code` (public masked confirmation).
+- **Public pages (`app/(public)/claim/[ref]`):** ONE route serves both ends,
+  keyed by prefix so #10's link (an item `M-…` ref) lands here — `M-…` →
+  initiation form (name + contact → POST), `CLM-…` → confirmation with status,
+  collection location + MapLibre pin + "Open in Maps", office hours, and what to
+  bring. Finder contact is never shown; the platform brokers.
+- **Staff Claim Center (`app/(app)/claims`):** the queue with an "Open" view and
+  per-status filters, showing claimant contact (staff broker the return) and only
+  the LEGAL next actions per claim; added "Claims" to the dashboard nav.
+- **Tests (Vitest, +23 → 284 green):** the claim machine (happy path, reject/
+  expire, illegal skips, terminal, item coupling), and the DAL — initiate
+  (ref→item, reserve, guest claimant, atomic-race Conflict, validation),
+  process (verify/collect/reject with item coupling, illegal→Conflict, RBAC
+  denial), `listClaims` RBAC, and the masked confirmation (no finder PII). The
+  fake Prisma gained a real `upsert`. `typecheck`, `lint`, `build` pass.
+- **Live-verified** against Postgres + MinIO: search returned a masked item ref
+  → `POST /api/claims` created `CLM-…` and reserved the item (→PENDING_CLAIM) →
+  public confirmation exposed only masked fields (office hours, first-name
+  greeting, no finder) → staff queue showed the broker contact → an illegal
+  `collect`-from-`INITIATED` was 409 → verify→approve→collect drove the item to
+  RETURNED → the per-IP limiter returned 429 past the cap → `/claim/[ref]` (both
+  forms) rendered 200 while staff `/claims` 307→`/login`.
+
 ## 2026-07-16 — Public search & masked-match UI (issue #10)
 
 The public/Default search experience (SPEC §6, §8.1, §17.2; BRAND §1/§5/§9;

@@ -100,7 +100,25 @@ export function makeModelStore(initial: Row[] = []): ModelStore {
     async (args: Args = {}) =>
       store.rows.filter((r) => matches(args.where, r)).length,
   );
-  store.upsert = vi.fn();
+  store.upsert = vi.fn(async (args: Args) => {
+    // Flatten a compound-unique where (`{ a_b: { a, b } }`) into leaf scalars.
+    const flat: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries((args.where ?? {}) as Record<string, unknown>)) {
+      if (v && typeof v === "object") Object.assign(flat, v);
+      else flat[k] = v;
+    }
+    const existing = store.rows.find((r) =>
+      Object.entries(flat).every(([k, val]) => r[k] === val),
+    );
+    if (existing) {
+      Object.assign(existing, (args.update as Row) ?? {});
+      return existing;
+    }
+    const data = { ...(args.create as Row), ...flat } as Row;
+    const row: Row = { ...data, id: (data.id as string) ?? `id_${++seq}` };
+    store.rows.push(row);
+    return row;
+  });
   store.aggregate = vi.fn();
   store.groupBy = vi.fn();
 
