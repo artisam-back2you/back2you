@@ -148,3 +148,27 @@ export async function getObjectHeaderBytes(
   // `transformToByteArray` is provided by the AWS SDK's SdkStream mixin in Node.
   return (body as { transformToByteArray(): Promise<Uint8Array> }).transformToByteArray();
 }
+
+/**
+ * Fetch a WHOLE object's bytes. Used by the embedding pipeline (#9) to read a
+ * stored photo before sending it to Voyage. `maxBytes` guards against pulling an
+ * unexpectedly huge object into memory (uploads are already ≤10 MB by policy).
+ */
+export async function getObjectBytes(
+  key: string,
+  maxBytes = 12 * 1024 * 1024,
+): Promise<Uint8Array> {
+  const command = new GetObjectCommand({ Bucket: bucket, Key: key });
+  const response = await s3().send(command);
+  const body = response.Body;
+  if (!body) return new Uint8Array(0);
+  const bytes = await (
+    body as { transformToByteArray(): Promise<Uint8Array> }
+  ).transformToByteArray();
+  if (bytes.byteLength > maxBytes) {
+    throw new Error(
+      `Stored object ${key} is ${bytes.byteLength} bytes, over the ${maxBytes} cap.`,
+    );
+  }
+  return bytes;
+}
