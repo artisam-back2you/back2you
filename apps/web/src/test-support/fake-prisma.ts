@@ -121,14 +121,20 @@ export interface FakePrisma {
   auditLog: ModelStore;
   session: ModelStore;
   tenant: ModelStore;
+  /**
+   * Minimal `$transaction` double. Interactive form runs the callback with the
+   * same in-memory client (no real atomicity — sufficient for unit tests that
+   * exercise the multi-write ordering); array form resolves the promises.
+   */
+  $transaction: ReturnType<typeof vi.fn>;
 }
 
 export function makeFakePrisma(
-  seed: { items?: Row[]; locations?: Row[] } = {},
+  seed: { items?: Row[]; locations?: Row[]; itemPhotos?: Row[] } = {},
 ): FakePrisma {
-  return {
+  const client: FakePrisma = {
     item: makeModelStore(seed.items ?? []),
-    itemPhoto: makeModelStore(),
+    itemPhoto: makeModelStore(seed.itemPhotos ?? []),
     location: makeModelStore(seed.locations ?? []),
     tracker: makeModelStore(),
     trackerBatch: makeModelStore(),
@@ -140,5 +146,16 @@ export function makeFakePrisma(
     auditLog: makeModelStore(),
     session: makeModelStore(),
     tenant: makeModelStore(),
+    $transaction: vi.fn(),
   };
+
+  client.$transaction.mockImplementation(async (arg: unknown) => {
+    if (typeof arg === "function") {
+      return (arg as (tx: FakePrisma) => unknown)(client);
+    }
+    if (Array.isArray(arg)) return Promise.all(arg);
+    return undefined;
+  });
+
+  return client;
 }
