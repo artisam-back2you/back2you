@@ -4,6 +4,68 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-16 — Inventory & item photos, staff dashboard (issue #8)
+
+The staff inventory experience — log/edit/close found items with multi-photo,
+category, location, date and notes; the dashboard, filterable table, and
+server-enforced status machine (SPEC §8.2, §10.2, §17.1). Stacks on the
+DAL/RBAC spine (#4), storage/uploads (#6), and locations (#7).
+
+- **Items DAL (`apps/web/src/server/dal/items.ts`):** extends the #4
+  representative module with offset pagination (`listItemsPage` + `countItems`),
+  a shared `buildWhere` filter (status/category/location/`q`/found-date range),
+  `getInventoryStats` (dashboard counters, tenant-scoped), `archiveItem`
+  (Admin-only via `item:delete` — a soft transition to `ARCHIVED`, never a hard
+  delete), and a status-machine guard on `updateItem`. `createItem`/`updateItem`
+  now fold free-text `notes` into the `metadata` bag (Item has no notes column)
+  and re-validate through the shared Zod schemas at the DAL boundary.
+- **Status state machine (`src/lib/item-status.ts`, isomorphic):** the SPEC §5.1
+  lifecycle (`AVAILABLE ⇄ PENDING_CLAIM → RETURNED|DISPOSED|ARCHIVED`, archived
+  terminal) as the single source of truth the DAL ENFORCES (illegal →
+  `ConflictError`/409) and the UI mirrors (offers only legal transitions). A
+  same-status PATCH is idempotent.
+- **Item-photos DAL (`.../dal/item-photos.ts`):** the second half of the presign
+  upload (#6). `attachItemPhoto` authorizes `photo:upload`, confirms the storage
+  key is under the caller's `tenants/{tenantId}/` prefix, re-verifies the stored
+  object's REAL type by magic bytes (a presigned PUT only validates the declared
+  type), then creates the row inside a `$transaction` that maintains the
+  single-primary invariant (`Item.primaryPhotoId` + `ItemPhoto.isPrimary`), and
+  triggers the embedding SEAM. `removeItemPhoto` re-promotes a primary on delete;
+  `setPrimaryItemPhoto` repoints atomically; `listItemPhotos` returns
+  presigned-GET views (never raw keys).
+- **Embedding seam (`.../services/embedding-queue.ts`):** `enqueueEmbedding` is a
+  deliberate NO-OP for #8 (photo lands with `embeddedAt = null`, so search
+  ignores it) with a fixed signature + best-effort contract — a queue failure
+  never aborts attach. Issue #9 (matching) fills ONLY this function body.
+- **API (SPEC §10.2):** `GET/POST /api/items`, `GET/PATCH/DELETE /api/items/:id`,
+  `GET/POST /api/items/:id/photos`, `PATCH/DELETE
+  /api/items/:id/photos/:photoId`, and a streaming `GET /api/items/export` (CSV,
+  cursor-batched — the whole table is never buffered). Every handler validates
+  with the shared `.strict()` schemas, enforces same-origin on mutations (CSRF),
+  and maps DAL errors onto the `{ data, error, meta }` envelope.
+- **Dashboard shell + pages (`app/(app)/**`):** a server `(app)/layout.tsx`
+  resolves the session and gates the dashboard (DEFAULT → public hub); the
+  BRAND §5 side+top nav shell (`components/app-shell/AppShell.tsx`) with mobile
+  drawer + origin-verified logout. `/dashboard` (stat tiles + recent activity),
+  `/inventory` (debounced filter/search + status pills + CSV export +
+  pagination), `/inventory/new` (Log Found Item form: photos via presign→PUT→
+  attach, category, location, date, notes), `/inventory/[id]` (multi-photo
+  gallery with set-primary/remove/add, per-photo embedding status, the legal-only
+  status control, inline edit, Admin archive). Shared `photo-upload.ts` client
+  helper + `StatusPill`/`StatTile` components.
+- **Tests (Vitest, +38 → 220 green):** the status machine (legal/illegal/
+  idempotent transitions), Admin-only archive + Staff denial + cross-tenant
+  NotFound, tenant-scoped stats, photo attach (tenant-key guard, magic-byte
+  reject, best-effort embedding, single-primary invariant, cross-tenant), remove/
+  set-primary, and the isomorphic item/photo schemas (`.strict()`, future-date,
+  notes folding). `typecheck`, `lint`, `build` all pass.
+- **Live-verified** against ephemeral Postgres + MinIO: login as tenant Admin →
+  create item → presign → PUT → attach (primary, `embeddedAt = null`) → a spoofed
+  non-image claiming `image/png` is REJECTED by magic-byte re-verification →
+  detail with primary pointer → status machine (legal PATCH + illegal → 409) →
+  filtered list/pagination → all four pages render 200 → Admin archive →
+  ARCHIVED → CSRF foreign-origin POST → 403.
+
 ## 2026-07-16 — Authentication, sessions & seeding (issue #5)
 
 Username/password auth with argon2id, opaque server-side sessions, login
