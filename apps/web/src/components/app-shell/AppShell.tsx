@@ -28,6 +28,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
   { href: "/inventory", label: "Inventory", icon: "inventory_2" },
+  { href: "/claims", label: "Claims", icon: "assignment_turned_in" },
   { href: "/locations", label: "Locations", icon: "location_on" },
 ];
 
