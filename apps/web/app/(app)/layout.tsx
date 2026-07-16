@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import AppShell from "@/components/app-shell/AppShell";
 import { getCurrentUser } from "@/server/auth/context";
 import { getSessionProfile } from "@/server/auth/me";
+import { getTenantBranding } from "@/server/services/branding-cache";
 import { prisma } from "@/server/db";
 
 /**
@@ -26,12 +27,18 @@ export default async function AppLayout({
   const profile = await getSessionProfile(user.userId, prisma);
   if (!profile) redirect("/login");
 
+  // White-label wordmark + logo (issue #15): prefer the tenant's live branding
+  // (Redis-cached) over the session's static displayName. Best-effort — a miss
+  // falls back to the session profile / "Back2You".
+  const branding = user.tenantId ? await getTenantBranding(user.tenantId) : null;
+
   return (
     <AppShell
       profile={{
         name: profile.name,
         role: profile.role,
-        tenantName: profile.tenant?.displayName ?? null,
+        tenantName: branding?.displayName ?? profile.tenant?.displayName ?? null,
+        logoUrl: branding?.logoUrl ?? null,
       }}
     >
       {children}

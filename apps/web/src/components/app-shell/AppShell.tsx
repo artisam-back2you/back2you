@@ -18,12 +18,16 @@ export interface ShellProfile {
   name: string;
   role: string;
   tenantName: string | null;
+  /** Tenant logo (white-label, issue #15). When set, replaces the icon mark. */
+  logoUrl?: string | null;
 }
 
 interface NavItem {
   href: string;
   label: string;
   icon: string;
+  /** Admin-only entries (Settings) are hidden from Staff. */
+  adminOnly?: boolean;
 }
 
 const NAV: NavItem[] = [
@@ -32,7 +36,12 @@ const NAV: NavItem[] = [
   { href: "/claims", label: "Claims", icon: "assignment_turned_in" },
   { href: "/locations", label: "Locations", icon: "location_on" },
   { href: "/reports", label: "Reports", icon: "monitoring" },
+  { href: "/settings", label: "Settings", icon: "settings", adminOnly: true },
 ];
+
+function isAdmin(role: string): boolean {
+  return role === "ADMIN" || role === "SUPER_ADMIN";
+}
 
 function roleLabel(role: string): string {
   return role
@@ -55,9 +64,11 @@ export default function AppShell({
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
 
+  const items = NAV.filter((item) => !item.adminOnly || isAdmin(profile.role));
+
   const nav = (
     <nav className="flex flex-col gap-1" aria-label="Primary">
-      {NAV.map((item) => (
+      {items.map((item) => (
         <Link
           key={item.href}
           href={item.href}
@@ -82,7 +93,7 @@ export default function AppShell({
     <div className="min-h-dvh bg-background">
       {/* ── Sidebar (desktop) ─────────────────────────────────────── */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-outline-variant bg-surface-container-lowest px-4 py-6 lg:flex">
-        <BrandMark tenantName={profile.tenantName} />
+        <BrandMark tenantName={profile.tenantName} logoUrl={profile.logoUrl} />
         <div className="mt-8 flex-1">{nav}</div>
         <UserCard profile={profile} />
       </aside>
@@ -96,7 +107,7 @@ export default function AppShell({
             aria-hidden
           />
           <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[80%] flex-col border-r border-outline-variant bg-surface-container-lowest px-4 py-6">
-            <BrandMark tenantName={profile.tenantName} />
+            <BrandMark tenantName={profile.tenantName} logoUrl={profile.logoUrl} />
             <div className="mt-8 flex-1">{nav}</div>
             <UserCard profile={profile} />
           </aside>
@@ -117,7 +128,7 @@ export default function AppShell({
             </span>
           </button>
           <span className="text-sm font-semibold text-on-surface lg:hidden">
-            Back2You
+            {profile.tenantName ?? "Back2You"}
           </span>
           <div className="ml-auto flex items-center gap-stack-md">
             <span className="hidden text-sm text-on-surface-variant sm:inline">
@@ -143,24 +154,52 @@ export default function AppShell({
   );
 }
 
-function BrandMark({ tenantName }: { tenantName: string | null }) {
+function BrandMark({
+  tenantName,
+  logoUrl,
+}: {
+  tenantName: string | null;
+  logoUrl?: string | null;
+}) {
   return (
     <div className="flex items-center gap-stack-md px-2">
-      <span
-        className="flex size-9 items-center justify-center rounded-xl bg-primary text-on-primary"
-        aria-hidden
-      >
-        <span className="material-symbols-outlined text-[20px]">move_to_inbox</span>
-      </span>
+      <LogoMark logoUrl={logoUrl} tenantName={tenantName} />
       <div className="min-w-0">
-        <div className="text-sm font-bold tracking-tight text-on-surface">
-          Back2You
+        <div className="truncate text-sm font-bold tracking-tight text-on-surface">
+          {tenantName ?? "Back2You"}
         </div>
         <div className="truncate text-[11px] text-on-surface-variant">
-          {tenantName ?? "Platform"}
+          Lost &amp; Found
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The brand icon: a tenant-configured logo when set, else the default icon tile.
+ * The logo URL is an arbitrary (validated https/same-origin) tenant value, not an
+ * allow-listed `next/image` domain — `images.remotePatterns` stays empty for
+ * SSRF-hardening — so a plain <img>, capped at 32px tall (BRAND §8), is correct.
+ */
+function LogoMark({
+  logoUrl,
+  tenantName,
+}: {
+  logoUrl?: string | null;
+  tenantName: string | null;
+}) {
+  if (logoUrl) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={logoUrl} alt={tenantName ?? "Back2You"} className="max-h-8 w-auto object-contain" />;
+  }
+  return (
+    <span
+      className="flex size-9 items-center justify-center rounded-xl bg-primary text-on-primary"
+      aria-hidden
+    >
+      <span className="material-symbols-outlined text-[20px]">move_to_inbox</span>
+    </span>
   );
 }
 

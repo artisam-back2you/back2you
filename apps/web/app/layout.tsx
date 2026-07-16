@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 
+import TenantThemeStyle from "@/components/theme/TenantThemeStyle";
+
 /**
  * Inter, self-hosted via next/font (BRAND.md §3). next/font downloads the font
  * files at build time and serves them from our own origin — no runtime request
@@ -54,6 +56,12 @@ export default function RootLayout({
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block"
         />
+        {/*
+          Per-tenant white-label theme (BRAND.md §8, issue #15). Resolved by host
+          and injected LAST so its :root overrides win over globals.css. Renders
+          nothing for the reference theme; fails silent on any error.
+        */}
+        <TenantThemeStyle />
       </head>
       <body>{children}</body>
     </html>
