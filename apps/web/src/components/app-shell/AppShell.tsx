@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 import { logoutAction } from "@/app/(auth)/logout/actions";
+import NotificationBell from "@/components/notifications/NotificationBell";
 
 /**
  * Staff/Admin dashboard shell (SPEC §8, BRAND §5 "side + top nav"). Client
@@ -121,6 +122,7 @@ export default function AppShell({
             <span className="hidden text-sm text-on-surface-variant sm:inline">
               {profile.tenantName ?? "Platform"}
             </span>
+            <NotificationBell />
             <form action={logoutAction}>
               <button
                 type="submit"

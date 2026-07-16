@@ -18,6 +18,10 @@ import { requireCan, requireContext, type DalContext, type DalDeps } from "./con
 import { prisma as realPrisma } from "@/server/db";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { writeAudit } from "./audit";
+import {
+  notifyClaimStatusChange,
+  notifyNewClaim,
+} from "@/server/services/notifications";
 
 /**
  * Claims DAL (SPEC §5.2 Claim, §8.1–2, §10.4; issue #11).
@@ -85,14 +89,15 @@ export async function initiateClaim(
   // A durable stored handle can replace this scan later; fine for the MVP.
   const available = (await db.item.findMany({
     where: { tenantId: input.tenantId, status: "AVAILABLE" as ItemStatus },
-    select: { id: true },
-  })) as Array<{ id: string }>;
+    select: { id: true, category: true },
+  })) as Array<{ id: string; category: string }>;
   const match = available.find((it) => maskReference(it.id) === input.itemRef);
   if (!match) {
     // Either no such item, or it's no longer available (already claimed).
     throw new NotFoundError("That item isn't available to claim.");
   }
   const itemId = match.id;
+  const itemCategory = match.category;
 
   const claimant = await upsertGuestClaimant(db, input.tenantId, name, contact);
   const referenceCode = await generateReferenceCode(db);
@@ -129,6 +134,17 @@ export async function initiateClaim(
     entityId: claim.id,
     diff: { itemId, referenceCode },
   });
+
+  // Notify (best-effort, never blocks/aborts the claim): staff get an in-app
+  // alert; the claimant gets a "received" confirmation. Payloads are PII-free.
+  await notifyNewClaim(
+    { tenantId: input.tenantId, itemCategory, referenceCode },
+    { prisma: db as PrismaClient },
+  );
+  await notifyClaimStatusChange(
+    { claimantUserId: claimant.id, itemCategory, referenceCode, status: "INITIATED" },
+    { prisma: db as PrismaClient },
+  );
 
   return { referenceCode: claim.referenceCode, claimId: claim.id };
 }
@@ -282,7 +298,7 @@ export async function processClaim(
 
   const current = await ctx.scoped().claim.findFirst({
     where: { id },
-    select: { id: true, status: true, itemId: true },
+    select: { id: true, status: true, itemId: true, claimantId: true },
   });
   if (!current) throw new NotFoundError();
 
@@ -326,7 +342,20 @@ export async function processClaim(
     diff: { status: { from, to: target }, ...(itemStatus ? { itemStatus } : {}) },
   });
 
-  return getClaim(id, deps);
+  const summary = await getClaim(id, deps);
+
+  // Notify the claimant of the new status (best-effort, PII-free).
+  await notifyClaimStatusChange(
+    {
+      claimantUserId: (current as { claimantId: string }).claimantId,
+      itemCategory: summary.itemCategory,
+      referenceCode: summary.referenceCode,
+      status: target,
+    },
+    { prisma: ctx.prisma },
+  );
+
+  return summary;
 }
 
 // ── internal helpers ─────────────────────────────────────────────────────────

@@ -1,0 +1,197 @@
+import "server-only";
+
+import nodemailer from "nodemailer";
+
+import { env } from "@/lib/env";
+import { emailContent } from "@/lib/notifications";
+import type { PrismaClient } from "@/generated/prisma/client";
+import type { NotifChannel, Role } from "@/generated/prisma/enums";
+import { prisma as realPrisma } from "@/server/db";
+import {
+  createNotifications,
+  type CreatedNotification,
+} from "@/server/dal/notifications";
+
+/**
+ * Notification dispatcher + channel adapters (SPEC §7, §11; issue #13).
+ *
+ * `createNotifications` (DAL) records the rows; THIS layer delivers the external
+ * ones and marks `sentAt`. Delivery is BEST-EFFORT — a channel failure never
+ * propagates to the caller (a claim/tracker action must not fail because an email
+ * bounced). Adapters:
+ *   - IN_APP    — the row itself is the delivery (mark sent).
+ *   - EMAIL     — real, via nodemailer, ONLY when SMTP is configured (Mailpit in
+ *                 dev); otherwise a no-op. Uses the PII-safe `emailContent`.
+ *   - PUSH      — STUB with a defined payload contract for the Capacitor app
+ *                 (#18) to consume; logged + marked sent (no FCM/APNs yet).
+ *   - MESSENGER / WHATSAPP — STUB (Meta wiring is #14).
+ *
+ * The `enqueue*` naming keeps the queue seam: today it dispatches inline; a later
+ * change can swap the body for a real BullMQ enqueue without touching callers.
+ */
+
+export interface NotifyDeps {
+  prisma?: PrismaClient;
+  /** Test seam for the email transport. */
+  sendEmail?: (msg: { to: string; subject: string; text: string }) => Promise<void>;
+}
+
+// ── high-level notify functions (called from domain flows) ───────────────────
+
+/** Notify a tenant's staff that a new claim was initiated (in-app). */
+export async function notifyNewClaim(
+  input: { tenantId: string; itemCategory: string; referenceCode: string },
+  deps: NotifyDeps = {},
+): Promise<void> {
+  const db = deps.prisma ?? realPrisma;
+  try {
+    const staff = await db.user.findMany({
+      where: {
+        tenantId: input.tenantId,
+        isActive: true,
+        role: { in: ["ADMIN", "STAFF"] as Role[] },
+      },
+      select: { id: true },
+    });
+    for (const s of staff) {
+      const rows = await createNotifications(
+        {
+          userId: s.id,
+          type: "claim.new",
+          channels: ["IN_APP"],
+          payload: { referenceCode: input.referenceCode, itemCategory: input.itemCategory },
+        },
+        deps,
+      );
+      await dispatchAll(rows, deps);
+    }
+  } catch {
+    /* best-effort — never break claim creation */
+  }
+}
+
+/** Notify the claimant that their claim's status changed (in-app + email). */
+export async function notifyClaimStatusChange(
+  input: {
+    claimantUserId: string;
+    itemCategory: string;
+    referenceCode: string;
+    status: string;
+  },
+  deps: NotifyDeps = {},
+): Promise<void> {
+  try {
+    const rows = await createNotifications(
+      {
+        userId: input.claimantUserId,
+        type: "claim.status",
+        channels: ["IN_APP", "EMAIL"],
+        payload: {
+          referenceCode: input.referenceCode,
+          itemCategory: input.itemCategory,
+          status: input.status,
+        },
+      },
+      deps,
+    );
+    await dispatchAll(rows, deps);
+  } catch {
+    /* best-effort */
+  }
+}
+
+/** Seam for the Trackers epic (#12): notify a tracker owner of a match. */
+export async function notifyTrackerLinked(
+  input: { ownerUserId: string; itemCategory: string; trackerCode: string },
+  deps: NotifyDeps = {},
+): Promise<void> {
+  try {
+    const rows = await createNotifications(
+      {
+        userId: input.ownerUserId,
+        type: "tracker.linked",
+        channels: ["IN_APP", "EMAIL", "PUSH"],
+        payload: { trackerCode: input.trackerCode, itemCategory: input.itemCategory },
+      },
+      deps,
+    );
+    await dispatchAll(rows, deps);
+  } catch {
+    /* best-effort */
+  }
+}
+
+// ── dispatch + adapters ──────────────────────────────────────────────────────
+
+async function dispatchAll(rows: CreatedNotification[], deps: NotifyDeps): Promise<void> {
+  for (const row of rows) await dispatchOne(row, deps);
+}
+
+/** Deliver one recorded notification on its channel + mark sent. Never throws. */
+export async function dispatchOne(
+  row: CreatedNotification,
+  deps: NotifyDeps = {},
+): Promise<void> {
+  const db = deps.prisma ?? realPrisma;
+  try {
+    switch (row.channel as NotifChannel) {
+      case "IN_APP":
+        break; // the row IS the delivery
+      case "EMAIL":
+        await deliverEmail(db, row, deps);
+        break;
+      case "PUSH":
+        deliverStub("push", row); // Capacitor payload contract (#18)
+        break;
+      case "MESSENGER":
+      case "WHATSAPP":
+        deliverStub("chat", row); // Meta wiring (#14)
+        break;
+    }
+    await db.notification.updateMany({ where: { id: row.id }, data: { sentAt: new Date() } });
+  } catch {
+    // leave sentAt null → a later sweep can retry; never surface to the caller
+  }
+}
+
+async function deliverEmail(
+  db: PrismaClient,
+  row: CreatedNotification,
+  deps: NotifyDeps,
+): Promise<void> {
+  // Flag: only send when SMTP is configured (Mailpit in dev) — unless a test
+  // injects its own transport.
+  const configured = Boolean(deps.sendEmail) || Boolean(env.SMTP_HOST && env.SMTP_PORT);
+  if (!configured) return;
+  const user = await db.user.findUnique({
+    where: { id: row.userId },
+    select: { email: true },
+  });
+  if (!user?.email) return;
+
+  const { subject, text } = emailContent(row.type, row.payload);
+  const send =
+    deps.sendEmail ??
+    (async (msg: { to: string; subject: string; text: string }) => {
+      const transport = nodemailer.createTransport({
+        host: env.SMTP_HOST,
+        port: env.SMTP_PORT,
+        secure: false,
+      });
+      await transport.sendMail({ from: "Back2You <noreply@back2you.app>", ...msg });
+    });
+  await send({ to: user.email, subject, text });
+}
+
+/** Build (and log) the outbound payload contract for a not-yet-wired channel. */
+function deliverStub(kind: "push" | "chat", row: CreatedNotification): void {
+  // The contract the Capacitor app (#18) / Meta bot (#14) will consume. Safe by
+  // construction: `row.payload` is already PII-free.
+  const contract = {
+    channel: row.channel,
+    type: row.type,
+    data: row.payload,
+    notificationId: row.id,
+  };
+  console.info(`[notifications:${kind}] queued`, JSON.stringify(contract));
+}
