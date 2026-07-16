@@ -49,6 +49,62 @@ the now-merged claims flow (#11). Foundation-only deps.
   read cleared the unread count; and after setting the claimant's opt-out, a
   further status change sent **no email** while still recording the in-app row.
 
+## 2026-07-16 — White-label theming (issue #15)
+
+Runtime white-labeling (SPEC §8.2, §17.7; BRAND.md §8; AGENT.md §12). A tenant
+Admin overrides a constrained brand set — three source colors + logo + name +
+font — and the full MD3 role palette is DERIVED, contrast-validated, cached, and
+injected per request by host. Neutrals, surfaces, radius, spacing, and the type
+scale stay fixed for consistency. Builds on the DAL/RBAC spine (#4) and tenant
+resolution.
+
+- **Theming engine (`src/lib/theme.ts`, isomorphic, PURE):** hex parsing, an
+  MD3-style tonal-palette generator (`tone`), WCAG relative-luminance + contrast
+  math, and `buildThemeVariables` — which derives the container/on-/fixed roles
+  for `primary`/`secondary`/`tertiary` from each source color (the tenant never
+  hand-picks 40+ hexes). `on-<role>` is fixed white (matching the reference
+  theme), so `checkContrast` — the save gate — rejects any source color that
+  can't carry white text at WCAG AA. `themeToCss`/`buildTenantStyle` emit the
+  `:root { … }` override and are injection-proof BY CONSTRUCTION: only whitelisted
+  variable names + `#rrggbb`-validated values are ever written, so a stored value
+  can never break out of the declaration. Same engine runs server-side (inject +
+  gate) and client-side (live preview) — one source of truth.
+- **Input contract (`src/lib/schemas/tenant.ts`, isomorphic):** `hexColorSchema`,
+  `brandColorsSchema`, and `updateBrandingSchema` — `.strict()` so a tenant can
+  never smuggle `slug`/`host`/`settings`/`disabledAt` through the branding
+  surface; the logo URL is constrained to `https://` or a same-origin path (a
+  `data:`/`javascript:` URL is rejected); the font family is an allowlist enum.
+- **Branding DAL (`src/server/dal/tenants.ts`):** `getMyTenantBranding` /
+  `updateMyTenantBranding` — Admin+ (`branding:edit`), OWN-TENANT-ONLY (the
+  `Tenant` row is keyed by `id`, deliberately not in `scoped()`, so every query
+  is pinned to `ctx.tenantId`; a foreign path id → `NotFoundError`, no
+  cross-tenant write or existence oracle). The contrast gate and Zod both run at
+  this boundary; the change is audited and the branding cache invalidated.
+- **Branding cache (`src/server/services/branding-cache.ts`):** read-through
+  Redis (`b2y:branding:{tenantId}`, 300 s TTL) reusing the shared limiter
+  connection, invalidated on save. FAILS OPEN — any Redis problem degrades to a
+  direct DB read and a DB failure returns `null`; a skin issue can never take a
+  page down (worst case = the reference theme).
+- **Injection (`components/theme/TenantThemeStyle.tsx` in the root `<head>`):**
+  resolves the tenant by host, reads cached branding, and emits the scoped
+  `<style>` LAST so its `:root` wins over globals.css. Renders nothing for the
+  reference theme; fails silent on any error.
+- **API (`PATCH/GET /api/tenants/:id`):** same-origin (CSRF) + Zod + envelope; a
+  contrast rejection surfaces as the DAL's `VALIDATION` message.
+- **`/settings` page + `SettingsBranding` form (Admin):** color pickers with a
+  LIVE preview (rendered through the real theme engine) and an inline WCAG-AA
+  badge per color, logo URL, display name, and font select. Admin-only "Settings"
+  added to the dashboard nav; the shell wordmark/logo now render the tenant's
+  `displayName`/`logoUrl` (white-label) instead of a hardcoded "Back2You".
+- **Tests (Vitest, +43 → 341 green):** the color math (hex, luminance, contrast,
+  tonal monotonicity), the derivation + whitelist, the contrast gate (accept/
+  reject/malformed), CSS injection-safety (drops non-whitelist keys + non-hex,
+  no `<`/`}` breakout), the schema (strict, font allowlist, logo-URL safety), the
+  DAL (RBAC denial, own-tenant pinning, contrast rejection, audit, cross-tenant
+  NotFound), and the cache (read-through, hit-skips-DB, fail-open, invalidate).
+  `typecheck`, `lint`, `build` pass. (Live-stack verification against Postgres +
+  Redis still recommended before merge.)
+
 ## 2026-07-16 — Reports, auditing & CSV export (issue #16)
 
 Tenant/role-scoped reporting over the now-complete inventory (#8) + claims (#11):
