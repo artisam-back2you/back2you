@@ -4,6 +4,53 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-16 — Public search & masked-match UI (issue #10)
+
+The public/Default search experience (SPEC §6, §8.1, §17.2; BRAND §1/§5/§9;
+AGENT.md §7). Text + image search over the #9 pipeline, rendering ONLY the
+server-masked projection. Stacks on the Matching pipeline (#9).
+
+- **Masking presentation (`src/lib/masking.ts`, isomorphic):** consumes a
+  `MaskedMatch` (whose TYPE has no name/exact-location/photo) and only decides
+  labels/colors — confidence chips (likely/possible), a category→icon map, a
+  category-derived header accent, `formatFoundDate`, and an `isSafeMaskedMatch`
+  guard that fails if any forbidden field (`name`/`id`/`photoUrl`/`room`/…) ever
+  appears. The masking CONTRACT stays server-side in `@/lib/search` (#9); this
+  layer cannot widen it.
+- **MatchCard (`src/components/search/MatchCard.tsx`):** a glass bento card that
+  is PHOTO-LESS by design — a Default user's match carries no image, so the
+  header is a blurred category placeholder ("Photo hidden until verified"), the
+  brand privacy promise (never render an unblurred found-item photo to non-staff;
+  here we render none). Shows confidence, category, area, found-date, masked ref,
+  and a "This is mine" CTA.
+- **SearchExperience (`.../search/SearchExperience.tsx`):** text + image-dropzone
+  glass cards wired to `POST /api/search/{text,image}` (tenant threaded via
+  `?t=`), a `repeat(auto-fill,minmax(280px,1fr))` bento of masked matches, a
+  confidence/category filter sidebar, and graceful loading / "no confident
+  match" / degraded / error states. Client-side image validation mirrors the
+  server policy. Pure fetchers keep the auto-run effect free of synchronous
+  setState.
+- **Claim intent (`.../search/ClaimIntentModal.tsx`):** "This is mine" opens a
+  masked detail modal (no reveal) showing the same masked fields + the reference,
+  and routes to `/claim/[ref]` to start a claim. The claim submission +
+  confirmation is the Claims epic (#11) — the durable `ref → item` resolution the
+  #9 review flagged lands there; this PR only initiates the intent.
+- **Pages (`app/(public)/**`):** `/` search hub (glass-card hero over a soft
+  gradient), `/search` shareable results route (`?q=` auto-runs), and a minimal
+  honest `/report-lost` entry (dashed CTA target; proactive alerts arrive with
+  Notifications #13 — no fake form). The old #1 scaffold proof page is replaced.
+- **Tests (Vitest, +7 → 261 green):** masking presentation (confidence/icon/date)
+  and the privacy guard (rejects any smuggled forbidden field; asserts the
+  masked key-set is exactly `ref/confidence/similarity/category/area/foundAt`).
+  The server-side "no PII leaves" proof is the #9 `dal/search.test.ts`.
+  `typecheck`, `lint`, `build` pass.
+- **Live-verified** against the running app + seeded tenant: `/`, `/search`,
+  `/report-lost` render 200 while `/dashboard` still 307→`/login` (proxy gates
+  only staff routes); the hub SSR shows the new search UI (scaffold gone); and
+  the client data path (`/api/search/text`) returns masked matches with keys
+  exactly `[area,category,confidence,foundAt,ref,similarity]` — no `name`/`id`
+  leak (CSS-independent, so blur is reinforcement not the control).
+
 ## 2026-07-16 — Matching pipeline: Voyage embeddings + pgvector (issue #9)
 
 The matching brain (SPEC §6, §10.3; AGENT.md §7–§8). Photos embed into pgvector
