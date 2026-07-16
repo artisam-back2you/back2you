@@ -42,6 +42,8 @@ export type Action =
   | "tracker:issue"
   // SPEC §2: Register a tracker (ownership)
   | "tracker:register"
+  // SPEC §7/§10.5: Link a found tracker to an inventory item — Staff+
+  | "tracker:link"
   // SPEC §2: Search inventory
   | "search"
   // SPEC §2: Initiate a claim
@@ -71,6 +73,7 @@ const MATRIX: Record<Action, readonly Role[]> = {
   "claim:process": [SUPER_ADMIN, ADMIN, STAFF],
   "tracker:issue": [SUPER_ADMIN, ADMIN],
   "tracker:register": [SUPER_ADMIN, ADMIN, STAFF, DEFAULT],
+  "tracker:link": [SUPER_ADMIN, ADMIN, STAFF],
   search: [SUPER_ADMIN, ADMIN, STAFF, DEFAULT],
   "claim:initiate": [SUPER_ADMIN, ADMIN, STAFF, DEFAULT],
   "reports:view": [SUPER_ADMIN, ADMIN, STAFF],

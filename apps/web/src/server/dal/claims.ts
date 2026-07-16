@@ -22,6 +22,7 @@ import {
   notifyClaimStatusChange,
   notifyNewClaim,
 } from "@/server/services/notifications";
+import { recoverTrackersForItem } from "@/server/dal/trackers";
 
 /**
  * Claims DAL (SPEC §5.2 Claim, §8.1–2, §10.4; issue #11).
@@ -354,6 +355,15 @@ export async function processClaim(
     },
     { prisma: ctx.prisma },
   );
+
+  // On collection, recover any tracker linked to this item (#12 seam, best-effort
+  // — a tracker update can never fail the claim collection it rides on).
+  if (target === "COLLECTED") {
+    await recoverTrackersForItem(
+      { itemId: (current as { itemId: string }).itemId, tenantId },
+      { prisma: ctx.prisma },
+    );
+  }
 
   return summary;
 }

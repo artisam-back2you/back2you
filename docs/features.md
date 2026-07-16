@@ -4,6 +4,57 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-16 — Trackers: QR ownership pre-tagging (issue #12)
+
+QR ownership pre-tagging (SPEC §5.1, §7, §10.5, §17.4; AGENT.md §7, §11). Admins
+issue tracker batches; a user registers ownership by scanning; staff link a
+tracker found on an item and the owner is auto-notified — with finder↔owner
+contact fully BROKERED. Stacks on notifications (#13; the `notifyTrackerLinked`
+seam), inventory (#8), and auth.
+
+- **Lifecycle + code format (`src/lib/tracker-status.ts`, isomorphic, PURE):** the
+  SPEC §5.1 `TrackerStatus` machine (`UNREGISTERED→ACTIVE→REPORTED_LOST↔ACTIVE`,
+  `ACTIVE|REPORTED_LOST→RECOVERED`, any→`DISABLED` terminal) with per-ACTION
+  source states (`register`/`markFound` both target ACTIVE but only `register` is
+  legal from UNREGISTERED) — enforced in the DAL, mirrored by the UI. Plus the
+  `B2Y-XXXX-XX` code format over an unambiguous Crockford-base32 alphabet
+  (no I/L/O/U) with `formatTrackerCode`/`isTrackerCode`/`normalizeTrackerCode`.
+- **Trackers DAL (`src/server/dal/trackers.ts`):** `issueTrackerBatch` (Admin
+  `tracker:issue`; N cryptographically-random codes, each collision-checked
+  GLOBALLY since codes resolve by bare URL, minted in one transaction, audited),
+  `getPublicTracker` (ANONYMOUS masked view — status + registered + tenant name,
+  NEVER the owner/item/contact), `registerTracker` (own-tenant + compare-and-swap
+  UNREGISTERED→ACTIVE; a foreign code → NotFound, no cross-tenant oracle),
+  owner-only `reportTrackerLost`/`markTrackerFound`, staff `linkTrackerToItem`
+  (`tracker:link`; records `linkedItemId` + fires `notifyTrackerLinked`,
+  best-effort/PII-free), and the SYSTEM `recoverTrackersForItem` hook.
+- **RECOVERED on collection:** `processClaim` now recovers any tracker linked to a
+  collected item (best-effort — a tracker update can never fail the claim it rides
+  on), closing the loop from link-on-find to return.
+- **RBAC:** added `tracker:link` (Staff+) to the central matrix + its independent
+  conformance row; `tracker:issue` (Admin) / `tracker:register` (all) already
+  existed.
+- **QR (`src/server/services/tracker-qr.ts`):** server-side `qrcode` PNG encoding
+  `https://{host}/t/{code}` for a printable sheet; `GET /api/trackers/:code/qr` is
+  Staff-gated + tenant-scoped so it isn't an open generator.
+- **Rate limiting (`src/server/rate-limit/trackers.ts`):** registration throttled
+  per IP (sliding window, fails OPEN) to blunt mass-registration of issued codes.
+- **API (SPEC §10.5):** `POST /api/trackers/batches` (Admin), `GET /api/trackers`
+  (staff grid) + `GET /api/trackers/mine` (own), `GET /api/trackers/:code`
+  (public resolve), `POST /api/trackers/:code/{register,report-lost,found,link}`,
+  and `GET /api/trackers/:code/qr` — same-origin (CSRF) on every mutation.
+- **UI:** the PUBLIC `/t/[code]` landing (register / masked status; a finder is
+  told the platform brokers, never shown the owner) and the `/trackers` dashboard
+  (register-by-code, "my tags" with report-lost/found, Admin batch issuance with
+  printable QR, Staff tenant grid + link-to-item). "Trackers" added to the nav.
+- **Tests (Vitest, +35 → 392 green):** the state machine + code format, the schemas, the DAL
+  (issuance RBAC + unique/well-formed codes, public masking = no owner leak,
+  own-tenant registration + CAS, owner-only loss transitions, staff link +
+  cross-tenant NotFound, system recovery leaves other items untouched + never
+  throws), and the QR PNG (magic bytes). The fake Prisma gained `{ in: [...] }`
+  where-matching. `typecheck`, `lint`, `build` pass. (Live-stack verification
+  against Postgres + Redis still recommended before merge.)
+
 ## 2026-07-16 — Notifications (in-app / email / push seam) (issue #13)
 
 The notification dispatch layer (SPEC §5.2, §7, §11; AGENT.md §7) — the delivery
