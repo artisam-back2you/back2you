@@ -34,6 +34,7 @@ const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
   { href: "/inventory", label: "Inventory", icon: "inventory_2" },
   { href: "/claims", label: "Claims", icon: "assignment_turned_in" },
+  { href: "/trackers", label: "Trackers", icon: "qr_code_2" },
   { href: "/locations", label: "Locations", icon: "location_on" },
   { href: "/reports", label: "Reports", icon: "monitoring" },
   { href: "/settings", label: "Settings", icon: "settings", adminOnly: true },

@@ -30,6 +30,7 @@ const EXPECTED: Record<Action, [boolean, boolean, boolean, boolean]> = {
   "claim:process": [A, A, A, _],
   "tracker:issue": [A, A, _, _],
   "tracker:register": [A, A, A, A],
+  "tracker:link": [A, A, A, _],
   search: [A, A, A, A],
   "claim:initiate": [A, A, A, A],
   "reports:view": [A, A, A, _],

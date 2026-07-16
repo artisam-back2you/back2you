@@ -15,9 +15,16 @@ type Args = Record<string, unknown>;
 function matches(where: unknown, row: Row): boolean {
   if (where == null || typeof where !== "object") return true;
   for (const [key, value] of Object.entries(where as Record<string, unknown>)) {
-    // Only scalar equality is modelled; object matchers (e.g. { contains })
-    // are treated as non-matching (tests avoid them for determinism).
-    if (value !== null && typeof value === "object") return false;
+    if (value !== null && typeof value === "object") {
+      // Support the common `{ in: [...] }` operator (e.g. status ∈ set); other
+      // object matchers (e.g. { contains }) stay non-matching for determinism.
+      const op = value as Record<string, unknown>;
+      if (Array.isArray(op.in)) {
+        if (!op.in.includes(row[key])) return false;
+        continue;
+      }
+      return false;
+    }
     if (row[key] !== value) return false;
   }
   return true;
