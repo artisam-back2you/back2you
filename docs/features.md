@@ -53,12 +53,20 @@ DAL/RBAC spine (#4), storage/uploads (#6), and locations (#7).
   gallery with set-primary/remove/add, per-photo embedding status, the legal-only
   status control, inline edit, Admin archive). Shared `photo-upload.ts` client
   helper + `StatusPill`/`StatTile` components.
-- **Tests (Vitest, +38 → 220 green):** the status machine (legal/illegal/
+- **CSV export hardening (review):** `csvField` (extracted to `src/lib/csv.ts`)
+  now neutralizes **formula injection** (CWE-1236) — a free-text value starting
+  with `= + - @`/tab/CR is prefixed with `'` before RFC-4180 quoting, so a
+  `=HYPERLINK(...)`/DDE payload in an item name can't execute when another user
+  opens the export. The export's cursor loop was also made stable: `listItems`
+  now orders by a **total** key (`[{ foundAt: desc }, { id: desc }]`) so the
+  `id`-cursor can't skip/duplicate rows tied on `foundAt` across a batch.
+- **Tests (Vitest, +44 → 226 green):** the status machine (legal/illegal/
   idempotent transitions), Admin-only archive + Staff denial + cross-tenant
   NotFound, tenant-scoped stats, photo attach (tenant-key guard, magic-byte
   reject, best-effort embedding, single-primary invariant, cross-tenant), remove/
-  set-primary, and the isomorphic item/photo schemas (`.strict()`, future-date,
-  notes folding). `typecheck`, `lint`, `build` all pass.
+  set-primary, the isomorphic item/photo schemas (`.strict()`, future-date,
+  notes folding), and CSV escaping (RFC-4180 + formula-injection). `typecheck`,
+  `lint`, `build` all pass.
 - **Live-verified** against ephemeral Postgres + MinIO: login as tenant Admin →
   create item → presign → PUT → attach (primary, `embeddedAt = null`) → a spoofed
   non-image claiming `image/png` is REJECTED by magic-byte re-verification →

@@ -1,5 +1,6 @@
 import { listItemsQuerySchema } from "@/lib/schemas/item";
-import { fail, toErrorResponse } from "@/lib/response";
+import { ErrorCode, fail, toErrorResponse } from "@/lib/response";
+import { csvField } from "@/lib/csv";
 import { NextResponse } from "next/server";
 import { listItems, type ItemFilter } from "@/server/dal/items";
 import type { Item } from "@/generated/prisma/client";
@@ -27,17 +28,6 @@ const COLUMNS = [
   "createdAt",
 ] as const;
 
-/** RFC-4180-ish CSV field escaping. */
-function csvField(value: unknown): string {
-  const s =
-    value == null
-      ? ""
-      : value instanceof Date
-        ? value.toISOString()
-        : String(value);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 function csvRow(item: Item): string {
   return COLUMNS.map((c) => csvField((item as Record<string, unknown>)[c])).join(",") + "\n";
 }
@@ -49,7 +39,7 @@ export async function GET(req: Request) {
 
   const parsed = listItemsQuerySchema.safeParse(raw);
   if (!parsed.success) {
-    return NextResponse.json(fail("VALIDATION", "Invalid query."), {
+    return NextResponse.json(fail(ErrorCode.VALIDATION, "Invalid query."), {
       status: 400,
     });
   }

@@ -78,7 +78,10 @@ export async function listItems(
   const take = Math.min(Math.max(input.take ?? 50, 1), 100);
   return ctx.scoped().item.findMany({
     where: buildWhere(input),
-    orderBy: { foundAt: "desc" },
+    // Total ordering: `foundAt` alone is non-unique, so an `id` tiebreaker is
+    // required for the `id`-cursor export loop to be stable — otherwise rows
+    // tied on `foundAt` can be skipped/duplicated across a batch boundary.
+    orderBy: [{ foundAt: "desc" }, { id: "desc" }],
     take,
     ...(input.skip ? { skip: input.skip } : {}),
     ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),
