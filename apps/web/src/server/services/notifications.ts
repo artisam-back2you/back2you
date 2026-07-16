@@ -70,7 +70,12 @@ export async function notifyNewClaim(
   }
 }
 
-/** Notify the claimant that their claim's status changed (in-app + email). */
+/**
+ * Notify the claimant that their claim's status changed. EMAIL-only: the
+ * claimant is a login-less guest (SPEC §8.1), so an in-app row would never be
+ * viewable — a dead row (review #33 minor 2). Delivery is brokered; the finder is
+ * never contacted.
+ */
 export async function notifyClaimStatusChange(
   input: {
     claimantUserId: string;
@@ -85,7 +90,7 @@ export async function notifyClaimStatusChange(
       {
         userId: input.claimantUserId,
         type: "claim.status",
-        channels: ["IN_APP", "EMAIL"],
+        channels: ["EMAIL"],
         payload: {
           referenceCode: input.referenceCode,
           itemCategory: input.itemCategory,
@@ -167,21 +172,34 @@ async function deliverEmail(
     where: { id: row.userId },
     select: { email: true },
   });
-  if (!user?.email) return;
+  // Only attempt a send to a real, email-shaped address (the contact is
+  // user-supplied — review #33 minor 1).
+  if (!user?.email || !EMAIL_RE.test(user.email)) return;
 
   const { subject, text } = emailContent(row.type, row.payload);
   const send =
     deps.sendEmail ??
     (async (msg: { to: string; subject: string; text: string }) => {
+      // Bounded timeouts so a slow/dead SMTP fails FAST (review #33): nodemailer
+      // otherwise waits on the OS TCP timeout (~minutes), which — since dispatch
+      // is awaited on the claim request path — would hang the request or trip the
+      // platform's function timeout. Failing fast keeps best-effort truly best-
+      // effort. (Same coupling we time-boxed for the inline Voyage embed in #30.)
       const transport = nodemailer.createTransport({
         host: env.SMTP_HOST,
         port: env.SMTP_PORT,
         secure: false,
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 5000,
       });
       await transport.sendMail({ from: "Back2You <noreply@back2you.app>", ...msg });
     });
   await send({ to: user.email, subject, text });
 }
+
+/** Basic email shape check — enough to skip obviously non-email `to` values. */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Build (and log) the outbound payload contract for a not-yet-wired channel. */
 function deliverStub(kind: "push" | "chat", row: CreatedNotification): void {

@@ -21,17 +21,18 @@ function fakeWithClaimant(over: Partial<Row> = {}) {
 }
 
 describe("notifyClaimStatusChange", () => {
-  it("records IN_APP + EMAIL, sends the email, and stores a PII-free payload", async () => {
+  it("records EMAIL only (guest has no inbox), sends the email, and stores a PII-free payload", async () => {
     const fake = fakeWithClaimant();
-    const sendEmail = vi.fn(async () => {});
+    const sendEmail = vi.fn<(msg: { to: string; subject: string; text: string }) => Promise<void>>();
     await notifyClaimStatusChange(
       { claimantUserId: "guest1", itemCategory: "wallet", referenceCode: "CLM-1", status: "APPROVED" },
       { prisma: asPrisma(fake), sendEmail },
     );
 
-    expect(fake.notification.rows.map((r) => r.channel).sort()).toEqual(["EMAIL", "IN_APP"]);
+    // Claimant is a login-less guest — EMAIL only, no dead IN_APP row (review #33 minor 2).
+    expect(fake.notification.rows.map((r) => r.channel)).toEqual(["EMAIL"]);
     expect(sendEmail).toHaveBeenCalledOnce();
-    const msg = sendEmail.mock.calls[0]![0] as { to: string; subject: string; text: string };
+    const msg = sendEmail.mock.calls[0]![0];
     expect(msg.to).toBe("jane@example.com");
     expect(msg.text).toMatch(/approved/i);
     // dispatched rows are marked sent
@@ -41,15 +42,30 @@ describe("notifyClaimStatusChange", () => {
     expect(Object.keys(payload).sort()).toEqual(["itemCategory", "referenceCode", "status"]);
   });
 
-  it("honors opt-out: only IN_APP, no email sent", async () => {
+  it("honors opt-out: records nothing and sends no email (guest has no in-app inbox)", async () => {
     const fake = fakeWithClaimant({ notificationOptOut: true });
     const sendEmail = vi.fn(async () => {});
     await notifyClaimStatusChange(
       { claimantUserId: "guest1", itemCategory: "bag", referenceCode: "CLM-2", status: "REJECTED" },
       { prisma: asPrisma(fake), sendEmail },
     );
-    expect(fake.notification.rows.map((r) => r.channel)).toEqual(["IN_APP"]);
+    // EMAIL is the only channel and it's an outbound one → opt-out drops it entirely.
+    expect(fake.notification.rows).toEqual([]);
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("skips the send when the stored contact isn't email-shaped (review #33 minor 1)", async () => {
+    const fake = fakeWithClaimant({ email: "not-an-email" });
+    const sendEmail = vi.fn(async () => {});
+    await notifyClaimStatusChange(
+      { claimantUserId: "guest1", itemCategory: "phone", referenceCode: "CLM-4", status: "APPROVED" },
+      { prisma: asPrisma(fake), sendEmail },
+    );
+    // No send is attempted to a non-address; the row is terminal (a bad address
+    // won't fix itself on retry), so it's marked sent rather than left pending.
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(fake.notification.rows.map((r) => r.channel)).toEqual(["EMAIL"]);
+    expect(fake.notification.rows.every((r) => r.sentAt)).toBe(true);
   });
 
   it("never throws when the email transport fails (best-effort)", async () => {
@@ -63,8 +79,8 @@ describe("notifyClaimStatusChange", () => {
         { prisma: asPrisma(fake), sendEmail },
       ),
     ).resolves.toBeUndefined();
-    // in-app still recorded; the failed email row stays unsent (retryable)
-    expect(fake.notification.rows.some((r) => r.channel === "IN_APP" && r.sentAt)).toBe(true);
+    // the failed email row is recorded but stays unsent (sentAt null → retryable)
+    expect(fake.notification.rows.some((r) => r.channel === "EMAIL" && !r.sentAt)).toBe(true);
   });
 });
 
