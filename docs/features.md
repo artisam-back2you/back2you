@@ -4,6 +4,51 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-16 — Notifications (in-app / email / push seam) (issue #13)
+
+The notification dispatch layer (SPEC §5.2, §7, §11; AGENT.md §7) — the delivery
+mechanism for claim updates (and, via a seam, tracker "found" alerts). Wired into
+the now-merged claims flow (#11). Foundation-only deps.
+
+- **Schema:** a `20260716120000_user_notification_opt_out` migration adds
+  `User.notificationOptOut` (honored for OUTBOUND channels; in-app is always
+  recorded — SPEC §7).
+- **Contract (`src/lib/notifications.ts`, isomorphic):** the notification types +
+  PII-safe payload shapes (only a masked reference code / category / status —
+  never a name, contact, exact location, or photo) and the display renderers
+  (`describeNotification`, `emailContent`). The renderers read ONLY those safe
+  fields, so they can't leak even if a caller over-supplies.
+- **DAL (`src/server/dal/notifications.ts`):** SYSTEM `createNotifications` fans a
+  notification out to channels for a target user, pinned to that user's tenant,
+  dropping external channels for an opted-out user. USER `listMyNotifications` /
+  `unreadNotificationCount` / `markNotificationRead` / `markAllNotificationsRead`
+  are strictly self-scoped (you only ever touch rows where `userId = you`).
+- **Dispatcher (`src/server/services/notifications.ts`):** per-channel adapters —
+  IN_APP (the row is the delivery), EMAIL (real, via nodemailer, gated behind the
+  SMTP flag → Mailpit in dev), and PUSH / MESSENGER / WHATSAPP **stubs** that emit
+  the defined outbound payload contract for the Capacitor app (#18) and Meta bot
+  (#14). Delivery is BEST-EFFORT — a channel failure marks nothing sent and never
+  propagates (a claim action can't fail because an email bounced). `notifyNewClaim`
+  / `notifyClaimStatusChange` / `notifyTrackerLinked` (the #12 seam) build the
+  safe payloads. The `enqueue`/inline dispatch keeps the queue seam for later.
+- **Claim wiring:** `initiateClaim` now alerts staff (in-app) + the claimant
+  (email "received"); `processClaim` emails the claimant on every status change —
+  all best-effort, never blocking the claim.
+- **API + UI:** `GET /api/notifications` (self feed + unread count), `POST
+  /api/notifications/:id/read`, `POST /api/notifications/read-all` (same-origin);
+  a `NotificationBell` in the dashboard top nav (polled unread badge, dropdown
+  list, mark one / all read) rendering server-derived, PII-free copy.
+- **Tests (Vitest, +15 → 299 green):** payload/copy PII-safety, channel
+  classification, fan-out + opt-out, self-scoped list/mark/unread, and the
+  dispatcher (email seam, opt-out suppression, best-effort never-throws, stub
+  channels marked sent). `typecheck`, `lint`, `build` pass.
+- **Live-verified** against Postgres + Mailpit: the new migration applied;
+  initiating a claim created a staff in-app "New claim" (unread badge) AND emailed
+  the claimant; verify→approve produced further **PII-free** status emails
+  ("Your claim on a wallet (CLM-…) has been approved" — no name/contact); marking
+  read cleared the unread count; and after setting the claimant's opt-out, a
+  further status change sent **no email** while still recording the in-app row.
+
 ## 2026-07-16 — Reports, auditing & CSV export (issue #16)
 
 Tenant/role-scoped reporting over the now-complete inventory (#8) + claims (#11):
