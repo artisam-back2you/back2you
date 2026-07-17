@@ -4,6 +4,54 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-17 — Mobile app (Capacitor) — verifiable slice (issue #18)
+
+The Capacitor MVP scaffold + native bridge (SPEC §3, §13, §17.4; AGENT.md §13).
+The app WRAPS the web app (no duplicated UI) and adds native bridges for the two
+mobile-first journeys — log a found item (camera) and register a tracker (QR
+scan) — plus push, geolocation, and secure on-device storage. Builds on inventory
+(#8), trackers (#12), notifications (#13), and auth.
+
+> **Scope:** this is the verifiable slice. The web bridge, `/m` entry, PWA
+> manifest, and Capacitor config are implemented + verified; the actual **native
+> iOS/Android build is NOT verified here** (needs Xcode / Android SDK / a device)
+> — documented in `apps/mobile/README.md`.
+
+- **Native bridge (`src/lib/native-bridge.ts`, DEPENDENCY-FREE):** the one
+  abstraction the web UI calls for device capabilities. It reads the injected
+  `window.Capacitor` runtime (`.Plugins.*`) when in the native shell and a WEB
+  fallback otherwise — so every screen works in a plain browser AND the app, and
+  the web bundle carries no native code. `isNativePlatform`/`getPlatform`/
+  `capabilities`, `getCurrentPosition` (native Geolocation | `navigator.geolocation`
+  | null), `scanBarcode` (native MLKit | null → manual entry), `deviceStore`
+  (native `Preferences` | `sessionStorage` — **never a password**, SPEC §9),
+  `registerForPush` (native only). Isomorphic-safe (guards `window`/`navigator`).
+- **`apps/mobile/` Capacitor shell (standalone, NOT in the web workspace):**
+  `capacitor.config.ts` loads the deployed `/m` via `server.url` (or a bundled
+  `www/` for offline-first); `package.json` pins Capacitor `^8.4` core/cli/ios/
+  android + the plugins (camera, `@capacitor-mlkit/barcode-scanning`, push,
+  geolocation, preferences, filesystem); a README with the `cap add ios/android`
+  steps. Excluded from the pnpm workspace (`pnpm-workspace.yaml` `!apps/mobile`)
+  so its native deps never touch the web lockfile / web CI.
+- **White-label templating:** `CAP_APP_NAME`/`CAP_APP_ID`/`CAP_SERVER_URL`
+  template the native app per tenant at build; the PWA
+  `app/manifest.webmanifest` is **host-templated** — the installed-app name comes
+  from the tenant resolved by Host (`?t=` honored for dev).
+- **`/m` mobile-first entry (`app/(public)/m` + `components/mobile/MobileHome`):**
+  a touch-first hub linking the two journeys (reusing the existing responsive
+  flows) with capability-aware affordances. Reads the bridge via
+  `useSyncExternalStore` (SSR-safe, no hydration mismatch). Root layout gains the
+  manifest link + `appleWebApp` + `viewport-fit=cover` (safe areas).
+- **Tests (Vitest, +11 → 492 green):** the bridge — platform detection (web vs
+  injected native), capability matrix, geolocation (browser + native plugin +
+  denial), barcode (web null + native value), and `deviceStore` (sessionStorage
+  vs Preferences plugin). `typecheck`, `lint`, `build` pass.
+- **Live-verified** against the running app: `/m` renders the mobile hub (both
+  journeys + search); `GET /manifest.webmanifest` returns valid
+  `application/manifest+json` linked from `<head>`, and is **templated per tenant**
+  (`Back2You` by default → `Back2You Demo` for `?t=demo`). Native build unverified
+  (noted above).
+
 ## 2026-07-17 — Deployment (Railway) & health probes (issue #21)
 
 The deploy story (SPEC §16, §10.8, §17.10; AGENT.md §14): config-as-code for
