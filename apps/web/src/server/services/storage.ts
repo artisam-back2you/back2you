@@ -17,6 +17,7 @@ import { randomUUID } from "node:crypto";
 
 import {
   GetObjectCommand,
+  HeadBucketCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -60,6 +61,16 @@ export function __setStorageClient(fake: S3Client | null): void {
 }
 
 export const bucket = env.S3_BUCKET;
+
+/**
+ * Readiness probe for object storage (issue #21): a cheap `HeadBucket` against
+ * the configured bucket. Throws on any failure (unreachable / missing bucket /
+ * bad credentials) so the health aggregator can mark storage NOT ready. Kept here
+ * because this is the only module that holds the S3 client.
+ */
+export async function pingStorage(): Promise<void> {
+  await s3().send(new HeadBucketCommand({ Bucket: bucket }));
+}
 
 /**
  * Mint a RANDOM, tenant-partitioned storage key. A user-supplied filename is
