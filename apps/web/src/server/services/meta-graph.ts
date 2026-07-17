@@ -56,25 +56,39 @@ export interface FetchedMedia {
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_BYTES = 12 * 1024 * 1024; // 12 MB — mirrors the storage byte cap.
+const MAX_REDIRECTS = 3;
 
 /**
  * Fetch media bytes from an ALLOWLISTED Meta host with a timeout + byte cap.
  * Throws {@link GraphHostNotAllowedError} for any other host (SSRF), or on a
  * non-2xx / oversized response.
+ *
+ * Redirects are followed MANUALLY and each hop's target host is re-validated
+ * against the allowlist BEFORE the next request is made — so an allowlisted Meta
+ * host that 3xx-redirects to an attacker host can't be used to sidestep the guard
+ * (review note). Capped at {@link MAX_REDIRECTS} hops.
  */
 export async function fetchGraphMedia(
   rawUrl: string,
   opts: { token?: string; timeoutMs?: number; maxBytes?: number } & GraphDeps = {},
 ): Promise<FetchedMedia> {
-  const url = assertAllowedMediaUrl(rawUrl);
+  let currentUrl = assertAllowedMediaUrl(rawUrl).toString();
   const doFetch = opts.fetch ?? fetch;
+  const headers: Record<string, string> = opts.token ? { Authorization: `Bearer ${opts.token}` } : {};
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   try {
-    const res = await doFetch(url.toString(), {
-      headers: opts.token ? { Authorization: `Bearer ${opts.token}` } : {},
-      signal: controller.signal,
-    });
+    let res: Response | undefined;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      res = await doFetch(currentUrl, { headers, signal: controller.signal, redirect: "manual" });
+      if (res.status < 300 || res.status >= 400) break;
+      const location = res.headers.get("location");
+      if (!location) throw new Error("redirect without a Location header");
+      // Re-check the redirect TARGET before following it (SSRF guard per hop).
+      currentUrl = assertAllowedMediaUrl(new URL(location, currentUrl).toString()).toString();
+    }
+    if (!res) throw new Error("no response");
+    if (res.status >= 300 && res.status < 400) throw new Error("too many redirects");
     if (!res.ok) throw new Error(`media fetch failed: ${res.status}`);
     const buf = new Uint8Array(await res.arrayBuffer());
     const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;

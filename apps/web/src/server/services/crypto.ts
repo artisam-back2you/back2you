@@ -6,6 +6,7 @@ import {
   createHash,
   createHmac,
   randomBytes,
+  scryptSync,
   timingSafeEqual,
 } from "node:crypto";
 
@@ -31,6 +32,11 @@ import { env } from "@/lib/env";
 
 const IV_BYTES = 12; // 96-bit nonce — the GCM standard.
 const VERSION = "v1"; // envelope version, so the format can evolve.
+/** Fixed application salt for the key-derivation KDF (the secret is the entropy). */
+const KEY_SALT = Buffer.from("back2you.meta.token.v1");
+/** Derived keys are cached per-secret so the (deliberately slow) scrypt runs ONCE
+ *  per process — not on every webhook decrypt. */
+const keyCache = new Map<string, Buffer>();
 
 /** Thrown when encryption is requested but no `TOKEN_ENCRYPTION_KEY` is set. */
 export class EncryptionNotConfiguredError extends Error {
@@ -40,11 +46,21 @@ export class EncryptionNotConfiguredError extends Error {
   }
 }
 
-/** Derive the 32-byte AES-256 key from the configured (or explicit) secret. */
+/**
+ * Derive the 32-byte AES-256 key from the configured (or explicit) secret via
+ * scrypt — a deliberately slow KDF, so even a low-entropy `TOKEN_ENCRYPTION_KEY`
+ * passphrase resists brute force (review note). Memoized per secret: scrypt runs
+ * once per process, never on the per-message decrypt path.
+ */
 function deriveKey(explicit?: string): Buffer {
   const secret = explicit ?? env.TOKEN_ENCRYPTION_KEY;
   if (!secret) throw new EncryptionNotConfiguredError();
-  return createHash("sha256").update(secret).digest(); // always 32 bytes
+  let key = keyCache.get(secret);
+  if (!key) {
+    key = scryptSync(secret, KEY_SALT, 32); // 32 bytes for AES-256
+    keyCache.set(secret, key);
+  }
+  return key;
 }
 
 /** True when the platform can encrypt tenant secrets (a key is configured). */

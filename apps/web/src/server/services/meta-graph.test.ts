@@ -9,12 +9,19 @@ import {
   sendGraphMessage,
 } from "./meta-graph";
 
-function fakeResponse(body: Uint8Array | object, init?: { ok?: boolean; status?: number; contentType?: string }) {
+function fakeResponse(body: Uint8Array | object, init?: { ok?: boolean; status?: number; contentType?: string; location?: string }) {
   const isBytes = body instanceof Uint8Array;
   return {
     ok: init?.ok ?? true,
     status: init?.status ?? 200,
-    headers: { get: (k: string) => (k.toLowerCase() === "content-type" ? init?.contentType ?? (isBytes ? "image/jpeg" : "application/json") : null) },
+    headers: {
+      get: (k: string) => {
+        const key = k.toLowerCase();
+        if (key === "content-type") return init?.contentType ?? (isBytes ? "image/jpeg" : "application/json");
+        if (key === "location") return init?.location ?? null;
+        return null;
+      },
+    },
     arrayBuffer: async () => (isBytes ? (body as Uint8Array).buffer : new ArrayBuffer(0)),
     json: async () => body,
   } as unknown as Response;
@@ -58,6 +65,25 @@ describe("fetchGraphMedia", () => {
     const big = new Uint8Array(100);
     const fetch = vi.fn(async () => fakeResponse(big));
     await expect(fetchGraphMedia("https://lookaside.fbsbx.com/x.jpg", { fetch, maxBytes: 10 })).rejects.toThrow(/byte cap/);
+  });
+
+  it("follows a redirect to another ALLOWLISTED host (manual, re-validated)", async () => {
+    const bytes = new Uint8Array([9]);
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(fakeResponse({}, { status: 302, location: "https://scontent.xx.fbcdn.net/real.jpg" }))
+      .mockResolvedValueOnce(fakeResponse(bytes, { contentType: "image/jpeg" }));
+    const out = await fetchGraphMedia("https://lookaside.fbsbx.com/x.jpg", { fetch });
+    expect(out.bytes.byteLength).toBe(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    // Manual redirect handling — the SDK must not auto-follow.
+    expect((fetch.mock.calls[0]![1] as RequestInit).redirect).toBe("manual");
+  });
+
+  it("REFUSES a redirect to a non-allowlisted host and does NOT request it (SSRF)", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(fakeResponse({}, { status: 302, location: "https://evil.com/x.jpg" }));
+    await expect(fetchGraphMedia("https://lookaside.fbsbx.com/x.jpg", { fetch })).rejects.toBeInstanceOf(GraphHostNotAllowedError);
+    expect(fetch).toHaveBeenCalledTimes(1); // the redirect target was never fetched
   });
 });
 
