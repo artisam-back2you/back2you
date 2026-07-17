@@ -1,0 +1,33 @@
+# Dependency + Actions update automation (issue #19; AGENT.md §15).
+# Weekly PRs for npm (pnpm workspace) and GitHub Actions, grouped to reduce noise.
+# The CI `pnpm audit --audit-level=high` gate (issue #20) still blocks a merge on
+# any HIGH/CRITICAL advisory; Dependabot keeps deps current so that gate stays green.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    versioning-strategy: increase
+    groups:
+      # Batch routine minor/patch bumps into one PR; majors come separately.
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    labels:
+      - "dependencies"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "ci"

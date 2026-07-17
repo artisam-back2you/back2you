@@ -73,3 +73,36 @@ test("seed credentials are wired (guards against a misconfigured suite)", async 
   expect(seedCreds.PASSWORD, "SEED_ADMIN_PASSWORD must be set").not.toBe("");
   await loginDemoAdmin(request);
 });
+
+test("security headers + CSP are present on responses (issue #19)", async ({ request }) => {
+  const res = await request.get("/login");
+  const h = res.headers();
+  const csp = h["content-security-policy"] ?? "";
+  expect(csp).toContain("default-src 'self'");
+  expect(csp).toContain("frame-ancestors 'none'");
+  expect(csp).toContain("object-src 'none'");
+  expect(csp).toContain("script-src 'self'");
+  expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/); // no inline scripts allowed
+  expect(h["strict-transport-security"]).toContain("max-age=");
+  expect(h["x-content-type-options"]).toBe("nosniff");
+  expect(h["x-frame-options"]).toBe("DENY");
+  expect(h["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(h["permissions-policy"]).toContain("microphone=()");
+  expect(h["cross-origin-opener-policy"]).toBe("same-origin");
+  expect(h["cross-origin-resource-policy"]).toBe("same-origin");
+  expect(h["x-dns-prefetch-control"]).toBe("off");
+  expect(h["x-powered-by"]).toBeUndefined(); // poweredByHeader: false
+});
+
+test("a production error is a safe envelope — no stack / internals leak", async ({ request }) => {
+  // Malformed JSON to a mutation endpoint → generic VALIDATION/INTERNAL envelope,
+  // never a stack trace or internal detail (AGENT.md §15).
+  const res = await request.post("/api/search/text?t=demo", {
+    headers: { "content-type": "application/json" },
+    data: "not-json-at-all" as unknown as object,
+  });
+  const body = await res.text();
+  expect(body).not.toMatch(/\bat \/|\.ts:\d+|node_modules|stack/i);
+  const json = JSON.parse(body) as { error?: { message?: string } };
+  if (json.error) expect(json.error.message ?? "").not.toMatch(/node_modules|\.ts:/);
+});

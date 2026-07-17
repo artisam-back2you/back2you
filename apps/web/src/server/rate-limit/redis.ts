@@ -2,6 +2,8 @@ import "server-only";
 
 import Redis from "ioredis";
 
+import { logError } from "@/server/services/logger";
+
 import type { SortedSetStore } from "./sliding-window";
 
 /**
@@ -30,7 +32,7 @@ export function getRedis(): Redis {
     });
     // Never let an unhandled 'error' crash the process; the limiter fails open.
     client.on("error", (err) => {
-      console.error("[rate-limit] redis error:", err.message);
+      logError("rate-limit.redis", err);
     });
     globalForRedis.b2yRedis = client;
   }

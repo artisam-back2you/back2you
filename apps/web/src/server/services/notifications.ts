@@ -4,6 +4,7 @@ import nodemailer from "nodemailer";
 
 import { env } from "@/lib/env";
 import { emailContent } from "@/lib/notifications";
+import { logInfo } from "@/server/services/logger";
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { NotifChannel, Role } from "@/generated/prisma/enums";
 import { prisma as realPrisma } from "@/server/db";
@@ -211,5 +212,5 @@ function deliverStub(kind: "push" | "chat", row: CreatedNotification): void {
     data: row.payload,
     notificationId: row.id,
   };
-  console.info(`[notifications:${kind}] queued`, JSON.stringify(contract));
+  logInfo("notifications", `${kind} queued`, { contract });
 }
