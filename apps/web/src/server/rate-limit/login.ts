@@ -1,5 +1,7 @@
 import "server-only";
 
+import { logError } from "@/server/services/logger";
+
 import { RedisSortedSetStore } from "./redis";
 import {
   consumeSlidingWindow,
@@ -97,10 +99,7 @@ export async function checkLoginRateLimit(
 
     return { allowed: true, retryAfterMs: 0 };
   } catch (err) {
-    console.error(
-      "[rate-limit] login gate failed open:",
-      err instanceof Error ? err.message : String(err),
-    );
+    logError("rate-limit", err, { gate: "login", action: "failed-open" });
     return { allowed: true, retryAfterMs: 0 };
   }
 }
@@ -115,10 +114,7 @@ export async function recordLoginFailure(
   try {
     await recordHit(store, failKey(input.username), LOGIN_WINDOW_MS, now);
   } catch (err) {
-    console.error(
-      "[rate-limit] recordLoginFailure failed:",
-      err instanceof Error ? err.message : String(err),
-    );
+    logError("rate-limit", err, { op: "recordLoginFailure" });
   }
 }
 
@@ -131,9 +127,6 @@ export async function recordLoginSuccess(
   try {
     await store.clear(failKey(input.username));
   } catch (err) {
-    console.error(
-      "[rate-limit] recordLoginSuccess failed:",
-      err instanceof Error ? err.message : String(err),
-    );
+    logError("rate-limit", err, { op: "recordLoginSuccess" });
   }
 }

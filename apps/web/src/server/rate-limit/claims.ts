@@ -1,5 +1,7 @@
 import "server-only";
 
+import { logError } from "@/server/services/logger";
+
 import { RedisSortedSetStore } from "./redis";
 import { consumeSlidingWindow, type SortedSetStore } from "./sliding-window";
 
@@ -43,10 +45,7 @@ export async function checkClaimRateLimit(
     );
     return { allowed: r.allowed, retryAfterMs: r.retryAfterMs };
   } catch (err) {
-    console.error(
-      "[rate-limit] claim gate failed open:",
-      err instanceof Error ? err.message : String(err),
-    );
+    logError("rate-limit", err, { gate: "claim", action: "failed-open" });
     return { allowed: true, retryAfterMs: 0 };
   }
 }

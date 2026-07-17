@@ -1,4 +1,8 @@
 import { env } from "@/lib/env";
+// Single source of truth for the provider hosts — the SAME constant the CSP is
+// built from (issue #19), so the map style and `connect-src`/`img-src` can never
+// drift apart (enforced by `src/lib/security/csp.test.ts`).
+import { MAP_PROVIDER_HOSTS } from "@/lib/security/csp";
 
 /**
  * Map tile provider abstraction (SPEC §14 "Map tiles", issue #7).
@@ -6,19 +10,15 @@ import { env } from "@/lib/env";
  * The provider + public tile key are read from `NEXT_PUBLIC_*` env (client-side;
  * the key is inherently visible to a browser map — it is a publishable token,
  * not a server secret). The style URL is fetched by MapLibre in the browser, so
- * the provider hosts are what the CSP `connect-src`/`img-src` must allow
- * (see `next.config.ts`, kept in lockstep with `MAP_PROVIDER_HOSTS`).
+ * the provider hosts are what the CSP `connect-src`/`img-src` must allow — those
+ * hosts now come from the shared `MAP_PROVIDER_HOSTS` constant.
  *
  * When no key is configured we return a self-contained fallback style (a neutral
  * background layer, no external source) so dev/build/preview work WITHOUT any
  * provider account — the map still pans/zooms and accepts pin-drops.
  */
 
-/** Provider tile hosts that the CSP must allow. Keep in sync with next.config.ts. */
-export const MAP_PROVIDER_HOSTS = {
-  maptiler: "https://api.maptiler.com",
-  protomaps: "https://api.protomaps.com",
-} as const;
+export { MAP_PROVIDER_HOSTS };
 
 /**
  * A minimal, dependency-free MapLibre style: one background layer, no sources,

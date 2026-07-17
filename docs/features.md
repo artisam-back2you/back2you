@@ -4,6 +4,60 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-17 — Security hardening & headers (issue #19)
+
+Cross-cutting hardening (SPEC §11; AGENT.md §4/§15). The header/CSP baseline
+from #1/#7 was already solid, so this tightens the real gaps: a single-source
+CSP, cross-origin isolation headers, a redacting structured logger, a reusable
+SSRF guard, and Dependabot — with live header/error assertions.
+
+- **CSP single source (`src/lib/security/csp.ts`):** the CSP + all security
+  headers now live in ONE dependency-free module imported by both
+  `next.config.ts` (build-time) and `maps/style.ts` (the map hosts) — so the CSP
+  `connect-src`/`img-src` can no longer drift from the map-provider allowlist
+  (previously a comment-only invariant; now `MAP_PROVIDER_HOSTS` is the shared
+  constant, enforced by `csp.test.ts`).
+- **New headers:** `Cross-Origin-Opener-Policy: same-origin` (severs opener /
+  XS-Leaks), `Cross-Origin-Resource-Policy: same-origin` (blocks cross-origin
+  embedding of our responses), `X-DNS-Prefetch-Control: off`. COEP is
+  intentionally omitted (would break cross-origin map tiles / the Google-hosted
+  icon font). `script-src` stays `'self'` (no `unsafe-inline`/`eval`).
+- **Redacting logger (`src/server/services/logger.ts`):** the codebase had no
+  logger (8 raw `console.*` sites). Added a small structured JSON logger (no pino
+  dependency) that redacts secret-looking keys recursively
+  (`password/secret/token/authorization/cookie/api-key/credential/embedding/
+  signature/session`) and logs errors by MESSAGE ONLY — never a stack or the raw
+  error, so internals can't leak into logs. Wired into all rate-limiters + the
+  notifications dispatcher.
+- **Reusable SSRF guard (`src/lib/security/ssrf.ts`):** `assertAllowedHttpUrl`
+  (https + host-allowlist + subdomain) with defense-in-depth private/loopback/
+  link-local rejection (blocks the cloud-metadata `169.254.169.254` and internal
+  pivots) for any future fetch of an externally-influenced URL. The app fetches
+  only fixed hosts today (Voyage/S3/maps) and `images.remotePatterns` stays `[]`;
+  this is the preventative control + its test (#14's Meta allowlist is a
+  specialised instance of the same shape).
+- **Safe error envelopes:** already masked (`response.ts` — unknown throwables →
+  generic INTERNAL, `TENANT_SCOPE` masked, no stack serialized); this adds the
+  live e2e assertion that a malformed request yields no stack/internal leak.
+- **`.github/dependabot.yml`:** weekly grouped npm + github-actions updates
+  (labels `dependencies`/`ci`), complementing #20's `pnpm audit` gate.
+- **Scoped deferrals (transparent):** Meta-token at-rest encryption is already
+  delivered by #14 (`crypto.ts`, PR #40) — not duplicated here. Dropping
+  `style-src 'unsafe-inline'` (needs per-request nonces + refactoring React
+  attribute styles) and self-hosting Material Symbols to drop the Google Font
+  hosts are left as follow-ups (documented in `csp.ts`).
+- **Tests (Vitest, +15 → 423 green):** the CSP (locked directives, no script
+  unsafe-inline, map-host lockstep), the header set (COOP/CORP/DNS-prefetch +
+  baseline), the redactor (recursive/cycle-safe/truncation, message-only error
+  logs), and the SSRF guard (metadata IP, private hosts, non-https, off-allowlist,
+  subdomain-suffix bypass). Plus 2 new e2e security assertions. `typecheck`,
+  `lint`, `build` pass.
+- **Live-verified** against the running app: every security header is present on
+  `/login` (CSP with the single-source directive string, HSTS, nosniff,
+  X-Frame-Options DENY, Referrer-Policy, Permissions-Policy, **COOP/CORP
+  same-origin, X-DNS-Prefetch-Control off**), `X-Powered-By` absent, and the full
+  9-test e2e security suite (incl. the new header + safe-envelope checks) passes.
+
 ## 2026-07-17 — Testing & CI pipeline (issue #20)
 
 The Definition-of-Done gate (SPEC §17.10; AGENT.md §10, §14). The per-feature
