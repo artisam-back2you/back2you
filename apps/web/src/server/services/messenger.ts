@@ -16,6 +16,7 @@ import { searchByImage, searchByText } from "@/server/dal/search";
 import { checkMessengerRateLimit } from "@/server/rate-limit/messenger";
 
 import { decryptSecret, hashExternalId } from "./crypto";
+import { logError } from "./logger";
 import { fetchGraphMedia, resolveWhatsAppMediaUrl, sendGraphMessage } from "./meta-graph";
 
 /**
@@ -227,7 +228,7 @@ export async function processWebhook(
     try {
       outcomes.push(await handleIncomingMessage(msg, deps));
     } catch (err) {
-      console.error("[messenger] handler error:", err instanceof Error ? err.message : String(err));
+      logError("messenger", err);
     }
   }
   return outcomes;
