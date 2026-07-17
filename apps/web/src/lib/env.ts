@@ -73,6 +73,12 @@ export const env = createEnv({
     // --- Meta (Messenger / WhatsApp) — optional at platform level ---
     META_APP_SECRET: z.string().min(1).optional(),
     META_VERIFY_TOKEN: z.string().min(1).optional(),
+    // App-level symmetric key for encrypting per-tenant Meta tokens AT REST
+    // (AGENT.md §6; issue #14). Optional — the bot is an optional integration —
+    // but REQUIRED before any tenant can save a Meta token (enforced at the DAL).
+    // Any sufficiently-long secret works; a 32-byte AES-256-GCM key is derived
+    // from it via SHA-256, so hex/base64/passphrase are all accepted.
+    TOKEN_ENCRYPTION_KEY: z.string().min(16).optional(),
 
     // --- Email / SMTP (optional; Mailpit in local dev) ---
     SMTP_HOST: z.string().min(1).optional(),
@@ -125,6 +131,7 @@ export const env = createEnv({
     MAP_TILE_KEY: process.env.MAP_TILE_KEY,
     META_APP_SECRET: process.env.META_APP_SECRET,
     META_VERIFY_TOKEN: process.env.META_VERIFY_TOKEN,
+    TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY,
     SMTP_HOST: process.env.SMTP_HOST,
     SMTP_PORT: process.env.SMTP_PORT,
     SEED_TENANT_SLUG: process.env.SEED_TENANT_SLUG,
