@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import SettingsBranding from "@/components/settings/SettingsBranding";
+import SettingsMeta from "@/components/settings/SettingsMeta";
 import { getCurrentUser } from "@/server/auth/context";
+import { getMyMetaConfig } from "@/server/dal/meta-config";
 import { getMyTenantBranding } from "@/server/dal/tenants";
 
 /**
@@ -24,6 +26,11 @@ export default async function SettingsPage() {
   const admin = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
   if (!admin || !user.tenantId) redirect("/dashboard");
 
-  const branding = await getMyTenantBranding();
-  return <SettingsBranding tenantId={user.tenantId} initial={branding} />;
+  const [branding, meta] = await Promise.all([getMyTenantBranding(), getMyMetaConfig()]);
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-gutter px-container-mobile py-gutter md:px-container-desktop">
+      <SettingsBranding tenantId={user.tenantId} initial={branding} />
+      <SettingsMeta initial={meta} />
+    </div>
+  );
 }

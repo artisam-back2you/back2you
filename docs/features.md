@@ -4,6 +4,66 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-17 — Messenger / WhatsApp bot (issue #14)
+
+Zero-install search from Meta Messenger + WhatsApp (SPEC §10.7, §11, §17.6;
+AGENT.md §4/§6/§7). Signature-verified webhooks route an inbound message to its
+tenant, run the existing masked search, and reply with masked matches + a deep
+link — never a photo or PII. Builds on matching (#9), search masking (#10),
+notifications (#13), and tenant settings (#15). **Platform-app model:** ONE app
+secret + verify token (env) serve all tenants; per-tenant Page/WA access tokens
+live encrypted in the DB and route by Page-id / phone-number-id.
+
+- **Crypto (`server/services/crypto.ts`, from scratch — the codebase had no HMAC
+  or AES before):** AES-256-GCM `encryptSecret`/`decryptSecret` for tokens at
+  rest (self-describing `v1:iv:tag:ct` envelope; GCM auth makes any tamper
+  throw), `verifyMetaSignature` (HMAC-SHA256 over the RAW body vs
+  `X-Hub-Signature-256`, constant-time, fail-closed), and `hashExternalId`
+  (SHA-256, channel-scoped) so we store ONLY a hash of a PSID/phone. The AES key
+  is derived from a new optional `TOKEN_ENCRYPTION_KEY` via SHA-256.
+- **Isomorphic Meta layer (`lib/meta.ts`, PURE):** `parseMessengerWebhook` /
+  `parseWhatsAppWebhook` (defensive, total — unknown shapes → []; echoes
+  ignored), the GET `handshakeChallenge`, `buildDeepLink`, and `buildReplyText`
+  — which consumes ONLY the `MaskedMatch` projection, so a reply can't leak PII
+  by construction. Plus `parseStoredMeta`/`metaConfigView` for the config.
+- **SSRF-guarded Graph HTTP (`server/services/meta-graph.ts`):** media is fetched
+  ONLY from an allowlisted Meta host (`*.fbcdn.net` / `*.fbsbx.com` /
+  `graph.facebook.com`) — an attacker-supplied webhook media url to any other
+  host (or the cloud-metadata IP) is refused BEFORE any request — with an
+  AbortController timeout + 12 MB cap. The Send API host is fixed. Best-effort
+  (returns false, never throws) so a dead endpoint can't fail the webhook path.
+- **Orchestration (`server/services/messenger.ts`):** routes a Page-id/
+  phone-number-id → tenant (reads `settings.meta`, decrypts the send token),
+  records the HASHED identity, rate-limits per sender, runs `searchByText`/
+  `searchByImage` (channel-tagged), and replies. Never throws onto the 200-to-Meta
+  path.
+- **Webhooks (`app/api/webhooks/{messenger,whatsapp}`):** GET handshake +
+  signature-verified POST. EXEMPT from same-origin/CSRF (external callers) — the
+  HMAC IS the auth; a bad/missing signature is 401 and never processed.
+- **Config (`dal/meta-config.ts` + `app/api/settings/meta` + `SettingsMeta`
+  form):** Admin (`branding:edit`), own-tenant. Tokens are encrypted BEFORE
+  persist and **no getter ever returns one** (only routing ids + `has*` booleans);
+  setting a token requires `TOKEN_ENCRYPTION_KEY`; config merges into
+  `settings.meta` preserving other keys. Added to the `/settings` page.
+- **Rate limit (`server/rate-limit/messenger.ts`):** per channel + HASHED sender,
+  fails open.
+- **Reactive by design (privacy):** because SPEC §11 stores only a *hashed*
+  external id, we can't recover a PSID/phone to *proactively* chat a user — so the
+  bot replies to inbound only, and the #13 MESSENGER/WHATSAPP dispatch stub is
+  left as the documented seam (proactive chat would require storing the raw id).
+- **Tests (Vitest, +56 → 464 green):** crypto (roundtrip, tamper, HMAC accept/
+  reject, hashing), payload parsing + reply PII-safety, SSRF allowlist + byte cap
+  + Send shapes, the orchestration flow (routing, hashed-id storage, rate-limit,
+  image + SSRF-degrade), the config DAL (RBAC, own-tenant, encryption gate,
+  settings-merge, no token echo), and the webhook handler (signature reject →
+  401, handshake, valid → 200). `typecheck`, `lint`, `build` pass.
+- **Live-verified** against Postgres: GET handshake echoed the challenge (wrong
+  token → 403); POST with no/bad signature → 401; configuring a tenant's Page
+  token stored it ENCRYPTED at rest (`v1:…` — plaintext absent) and the getter
+  returned only `hasPageToken`; a correctly-signed text webhook → 200 recorded a
+  `MESSENGER/TEXT` `SearchLog` for the routed tenant, and the stored
+  `MessengerIdentity.externalId` was the SHA-256 hash — never the raw PSID.
+
 ## 2026-07-17 — Testing & CI pipeline (issue #20)
 
 The Definition-of-Done gate (SPEC §17.10; AGENT.md §10, §14). The per-feature
