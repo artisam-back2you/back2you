@@ -4,6 +4,52 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-17 — Deployment (Railway) & health probes (issue #21)
+
+The deploy story (SPEC §16, §10.8, §17.10; AGENT.md §14): config-as-code for
+Railway, real liveness/readiness probes, pre-deploy migrations, and the
+white-label deploy modes.
+
+- **Readiness probe (`app/api/health/route.ts` + `src/server/services/health.ts`):**
+  `/api/health` now verifies the app can actually serve — DB (`SELECT 1`), Redis
+  (`PING`), and object storage (`HeadBucket`) checked **in parallel**, each bounded
+  by a 3 s timeout so one hung dependency can't hang the probe. 200
+  `{ status: "ok", checks }` when all respond, 503 `{ status: "degraded", checks }`
+  otherwise — so Railway (`healthcheckPath: /api/health`) only cuts traffic to a
+  release that's genuinely ready (zero-downtime). Failures are collapsed to a SAFE
+  category (`timeout`/`unreachable`) — a raw error can carry a host/connection
+  string, so it's never surfaced. Each check has a `deps` seam for tests.
+- **Liveness probe (`app/api/health/live/route.ts`):** process-up only, always
+  200 — a transient DB/Redis blip won't trigger a container restart (that's
+  readiness's job). Surfaces only the non-sensitive `NODE_ENV`.
+- **Storage readiness (`services/storage.ts`):** added `pingStorage()`
+  (`HeadBucket`) in the one module that holds the S3 client.
+- **`railway.json`:** Nixpacks build (`pnpm build`; frozen install auto), start
+  `pnpm start`, `preDeployCommand: pnpm db:deploy` (runs `prisma migrate deploy`
+  — core schema + the `enable_pgvector` extension + HNSW index migrations —
+  BEFORE the release takes traffic), `healthcheckPath: /api/health`,
+  `restartPolicyType: ON_FAILURE`. The seed stays a one-off (`railway run pnpm
+  db:seed`), never per-deploy.
+- **README — Deployment (Railway):** the service topology (web + pgvector
+  Postgres + Redis + S3/MinIO + optional BullMQ worker), build/start/release,
+  **secrets only via Railway variables** (never committed), the health/zero-downtime
+  wiring, and the two **white-label deploy modes** — single multi-tenant
+  (host-based, the default; tenants resolved by Host, branding per-request) vs
+  per-tenant dedicated (separate service/DB, templated app-name/manifest for hard
+  isolation).
+- **Tests (Vitest, +4 → 470 green):** the readiness aggregator (all-ok → ready,
+  any-down → degraded, hung dependency → `timeout`, and the no-leak invariant: a
+  raw `postgres://user:pass@host` error never appears in the response). Plus 2 new
+  e2e probes. `typecheck`, `lint`, `build` pass.
+- **Live-verified** against the docker stack: `/api/health/live` → 200; readiness
+  → 200 with `database`/`redis`/`storage` all `ok`; **stopping Redis flipped
+  readiness to 503 `degraded`** with `redis: { ok: false, error: "unreachable" }`
+  (no connection string leaked) and the DB/storage checks still green; restarting
+  Redis returned it to 200. e2e health suite green.
+- **Not verifiable here:** an actual Railway deploy needs an account, so it's
+  validated by the probes + config structure, not a live cutover (noted in the
+  README).
+
 ## 2026-07-17 — Messenger / WhatsApp bot (issue #14)
 
 Zero-install search from Meta Messenger + WhatsApp (SPEC §10.7, §11, §17.6;

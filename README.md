@@ -88,6 +88,62 @@ Run from the repo root (they proxy to `apps/web`) or inside `apps/web`:
 | `pnpm test` / `pnpm test:e2e` | Placeholders until Vitest/Playwright land |
 | `pnpm db:migrate` / `db:generate` / `db:seed` / `db:studio` | Placeholders until Prisma lands (issue #3) |
 
+## Deployment (Railway)
+
+Deployment is config-as-code in [`railway.json`](./railway.json) (issue #21). It
+configures the **`web`** service (built from this repo); the backing services are
+Railway plugins/templates.
+
+**Services**
+| Service | What | Notes |
+|---|---|---|
+| `web` | Next.js (Node 22) — this repo | Nixpacks builds it; `engines.node`/`packageManager` pin the toolchain |
+| `postgres` | Postgres **with pgvector** | use a pgvector-capable image/template (the `vector` extension + HNSW index come from the migrations) |
+| `redis` | Redis | rate limits, caches (fail-open) |
+| `storage` | S3-compatible (MinIO template or an external S3) | item photos via presigned URLs |
+| `worker` *(optional)* | BullMQ worker | not required for the MVP (embedding is inline) |
+
+**Build & start** (from `railway.json`): build `pnpm build` (Nixpacks runs a
+frozen-lockfile install first), start `pnpm start`.
+
+**Release / migrations:** `deploy.preDeployCommand` runs `pnpm db:deploy`
+(`prisma migrate deploy`) BEFORE the new release takes traffic — this applies the
+core schema, the `enable_pgvector` extension migration, and the HNSW index
+migration (all under `apps/web/prisma/migrations`). The **seed is a one-off** (not
+per-deploy): run it once after the first deploy — `railway run pnpm db:seed` (it
+is idempotent and fails fast if `SEED_ADMIN_PASSWORD` is unset).
+
+**Secrets:** every secret is a **Railway service variable** — never committed.
+Required: `DATABASE_URL`, `REDIS_URL`, `S3_ENDPOINT`/`S3_ACCESS_KEY_ID`/
+`S3_SECRET_ACCESS_KEY` (+ `S3_BUCKET`/`S3_REGION`/`S3_FORCE_PATH_STYLE`), `APP_URL`.
+Feature/integration: `VOYAGE_API_KEY`, `META_APP_SECRET`/`META_VERIFY_TOKEN`/
+`TOKEN_ENCRYPTION_KEY` (bot, #14), `SMTP_*`, `NEXT_PUBLIC_MAP_TILE_*`, `SEED_*`.
+See [`.env.example`](./.env.example) for the full list.
+
+**Health checks / zero-downtime:** `healthcheckPath` is `/api/health` — a
+**readiness** probe that verifies DB + Redis + storage are reachable (200 when
+ready, 503 otherwise), so Railway only cuts traffic to a release that can serve.
+A separate **liveness** probe at `/api/health/live` is process-up only (a
+transient dependency blip won't trigger a restart). Neither probe exposes a secret
+— only check names, latency, and a safe error category.
+
+### White-label deployment modes
+
+1. **Single multi-tenant deployment (host-based) — default.** One `web` service
+   serves every tenant; the tenant is resolved per request from the `Host` header
+   (custom domain / subdomain, see `src/lib/tenant.ts`) and branding is injected
+   per request (#15). Add each tenant's custom domain to the one Railway service.
+   Cheapest; shared DB with tenant-scoped isolation enforced in the DAL.
+2. **Per-tenant dedicated deployment.** A separate Railway service (and DB) per
+   tenant for hard isolation / compliance, with the app name + manifest + default
+   branding templated from that tenant's config at build/boot via env. Higher
+   cost + ops; use only when a tenant requires physical isolation.
+
+> **Not verified in CI:** an actual Railway deploy needs a Railway account, so the
+> steps above are validated by the health endpoints + config structure, not a live
+> deploy. `railway.json` follows the published schema; `/api/health` is exercised
+> by unit + e2e tests against the real docker stack.
+
 ## Monorepo layout
 
 ```

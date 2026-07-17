@@ -1,27 +1,32 @@
 import { NextResponse } from "next/server";
 
-import { env } from "@/lib/env";
+import { checkReadiness } from "@/server/services/health";
 
 /**
- * Liveness/readiness probe (SPEC §10.8). For the scaffold it reports process
- * liveness only; DB / Redis / storage dependency checks are added as those
- * services are wired in later issues.
+ * Readiness probe (SPEC §10.8, issue #21) — Railway's `healthcheckPath`.
  *
- * It reads from the validated, typed `env` module (never `process.env`
- * directly) — this both exercises the config layer and guarantees no secret is
- * ever echoed back (only the non-sensitive `NODE_ENV` is surfaced).
+ * Verifies the app can actually serve: DB, Redis, and object storage are all
+ * reachable. Returns 200 `{ status: "ok", checks }` when every dependency
+ * responds, or 503 `{ status: "degraded", checks }` otherwise — so Railway only
+ * cuts traffic over to a release that is genuinely ready (zero-downtime). The
+ * response exposes only check names + ok/latency + a safe error category — never
+ * a secret or connection string. Liveness (process-up only) is `/api/health/live`.
  */
 export const dynamic = "force-dynamic";
 
-export function GET() {
-  return NextResponse.json({
-    data: {
-      status: "ok",
-      service: "web",
-      environment: env.NODE_ENV,
-      time: new Date().toISOString(),
+export async function GET(): Promise<NextResponse> {
+  const result = await checkReadiness();
+  return NextResponse.json(
+    {
+      data: {
+        status: result.ok ? "ok" : "degraded",
+        service: "web",
+        checks: result.checks,
+        time: new Date().toISOString(),
+      },
+      error: null,
+      meta: null,
     },
-    error: null,
-    meta: null,
-  });
+    { status: result.ok ? 200 : 503 },
+  );
 }
