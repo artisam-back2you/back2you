@@ -26,6 +26,8 @@ export const metadata: Metadata = {
   description:
     "Back2You — multi-tenant, white-label lost-and-found management platform.",
   applicationName: "Back2You",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "Back2You" },
   robots: { index: false, follow: false },
 };
 
@@ -33,6 +35,7 @@ export const viewport: Viewport = {
   themeColor: "#003d9b",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover", // respect device safe areas (notch) in the native shell
 };
 
 export default function RootLayout({

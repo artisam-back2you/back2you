@@ -1,0 +1,29 @@
+{
+  "name": "@back2you/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Back2You Capacitor shell — wraps the Next.js web app and adds native bridges (camera, QR scan, push, geolocation). NOT part of the web pnpm workspace; build with the Capacitor CLI.",
+  "scripts": {
+    "add:ios": "cap add ios",
+    "add:android": "cap add android",
+    "sync": "cap sync",
+    "open:ios": "cap open ios",
+    "open:android": "cap open android",
+    "run:ios": "cap run ios",
+    "run:android": "cap run android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.4.0",
+    "@capacitor/camera": "^8.0.0",
+    "@capacitor-mlkit/barcode-scanning": "^8.0.0",
+    "@capacitor/push-notifications": "^8.0.0",
+    "@capacitor/geolocation": "^8.0.0",
+    "@capacitor/preferences": "^8.0.0",
+    "@capacitor/filesystem": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.4.0",
+    "@capacitor/ios": "^8.4.0",
+    "@capacitor/android": "^8.4.0"
+  }
+}
