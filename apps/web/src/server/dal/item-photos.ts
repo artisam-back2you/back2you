@@ -8,6 +8,8 @@ import { verifyStoredImage } from "@/server/services/file-validation";
 import { enqueueEmbedding } from "@/server/services/embedding-queue";
 import { createPresignedDownload } from "@/server/services/storage";
 
+import { matchLostReportsForItem } from "./lost-reports";
+
 import {
   requireCan,
   requireContext,
@@ -152,6 +154,14 @@ export async function attachItemPhoto(
     await enqueue(created.id);
   } catch {
     /* swallow — embedding is retried by the matching epic; attach still succeeds */
+  }
+
+  // Report-lost match hook (#46): a newly-embedded found item may match an OPEN
+  // lost report — notify that reporter. Best-effort; never blocks the attach.
+  try {
+    await matchLostReportsForItem({ itemId, tenantId }, { prisma: ctx.prisma });
+  } catch {
+    /* best-effort — a matching hiccup can't fail photo attach */
   }
 
   await writeAudit(ctx.prisma, ctx.user, {

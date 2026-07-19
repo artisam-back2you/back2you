@@ -74,6 +74,12 @@ enum NotifChannel {
   WHATSAPP
 }
 
+enum LostReportStatus {
+  OPEN
+  MATCHED
+  CLOSED
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Models (SPEC §5.2)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -104,6 +110,7 @@ model Tenant {
   searchLogs          SearchLog[]
   notifications       Notification[]
   auditLogs           AuditLog[]
+  lostReports         LostReport[]
 }
 
 /// Application user. SuperAdmin has `tenantId = null`. `passwordHash` = argon2id
@@ -137,6 +144,7 @@ model User {
   notifications       Notification[]
   searchLogs          SearchLog[]
   auditLogs           AuditLog[]          @relation("AuditLogActor")
+  lostReports         LostReport[]        @relation("LostReportReporter")
 
   @@unique([tenantId, username])
   @@index([tenantId])
@@ -352,6 +360,35 @@ model Notification {
 
   @@index([tenantId])
   @@index([userId])
+}
+
+/// A lost-item report registered by a user to be notified when a matching found
+/// item is logged (SPEC §8.1, issue #46). Anonymous/guest-friendly like a claim.
+/// The `description` is embedded (Voyage document vector) so a newly-logged found
+/// item can be matched against OPEN reports (cross-modal, same space as #9). No
+/// finder identity / photo / exact location is ever surfaced to the reporter.
+model LostReport {
+  id             String                       @id @default(cuid())
+  tenantId       String
+  reporterId     String?
+  referenceCode  String                       @unique
+  category       String
+  description    String
+  contact        String?
+  status         LostReportStatus             @default(OPEN)
+  notifyOptIn    Boolean                      @default(true)
+  embedding      Unsupported("vector(1024)")?
+  embeddingModel String?
+  embeddedAt     DateTime?
+  matchedItemId  String?
+  createdAt      DateTime                     @default(now())
+  updatedAt      DateTime                     @updatedAt
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  reporter User?  @relation("LostReportReporter", fields: [reporterId], references: [id])
+
+  @@index([tenantId, status])
+  @@index([reporterId])
 }
 
 /// Tamper-evident log of security-sensitive actions.

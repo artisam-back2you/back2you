@@ -127,6 +127,28 @@ export async function notifyTrackerLinked(
   }
 }
 
+/** Seam for the Report-lost epic (#46): notify a reporter of a likely match. */
+export async function notifyLostReportMatch(
+  input: { reporterUserId: string; itemCategory: string; referenceCode: string },
+  deps: NotifyDeps = {},
+): Promise<void> {
+  try {
+    const rows = await createNotifications(
+      {
+        userId: input.reporterUserId,
+        type: "lost_report.matched",
+        channels: ["IN_APP", "EMAIL"],
+        // PII-free: only the report's own reference + the found item's category.
+        payload: { referenceCode: input.referenceCode, itemCategory: input.itemCategory },
+      },
+      deps,
+    );
+    await dispatchAll(rows, deps);
+  } catch {
+    /* best-effort */
+  }
+}
+
 // ── dispatch + adapters ──────────────────────────────────────────────────────
 
 async function dispatchAll(rows: CreatedNotification[], deps: NotifyDeps): Promise<void> {

@@ -4,6 +4,43 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-17 — Report-lost persistence + proactive notify-on-find (issue #46)
+
+Turns the informational `/report-lost` stub into a real flow (SPEC §8.1): a
+visitor registers a lost item and — if they leave a contact — is **proactively
+notified** when a matching found item is logged. Reuses the matching (#9),
+notifications (#13), and guest-upsert (#11) patterns.
+
+- **Schema + migration:** a new `LostReport` model (`LostReportStatus`
+  OPEN/MATCHED/CLOSED) with a pgvector `embedding vector(1024)` column, added to
+  the tenant-`scoped()` model list. Hand-written migration
+  `20260717120000_lost_reports` (extension guard → enum → table → indexes → FKs →
+  HNSW `vector_cosine_ops` index), per `docs/migrations.md`.
+- **DAL (`src/server/dal/lost-reports.ts`):** PUBLIC `createLostReport(tenantId,
+  input)` — anonymous like search/claims (explicit tenant id); upserts a guest
+  `DEFAULT` reporter when a contact is given (unusable password), mints an
+  `LR-XXXX-XXXX` reference, and embeds the description best-effort (Voyage
+  `document`; a Voyage outage leaves `embeddedAt = null`, retryable). SYSTEM
+  `matchLostReportsForItem({itemId, tenantId})` — cosine KNN of the new item's
+  photo embeddings against OPEN, opted-in reports; over the similarity floor it
+  marks the report MATCHED (compare-and-swap, so a re-embed can't double-notify)
+  and notifies the reporter **PII-free** (only the report's own reference + the
+  found item's category — never the finder, a photo, or an exact location).
+  BEST-EFFORT and never throws.
+- **Hook:** the photo-attach path (`item-photos.ts`) calls
+  `matchLostReportsForItem` after a photo embeds — best-effort, never blocks
+  attach. Notify helper `notifyLostReportMatch` added to the dispatcher.
+- **API + UI:** `POST /api/report-lost` (public; tenant resolved by host/`?t=`,
+  same-origin CSRF, rate-limited, Zod) and a real `ReportLostForm` on
+  `/report-lost` (category, description, optional contact, notify opt-in →
+  reference confirmation).
+- **Tests (Vitest, +10 → 506 green):** the schema (strict/bounds) and the DAL
+  (create persists tenant-scoped + guest upsert + best-effort embed via seam;
+  match notifies + marks MATCHED with a PII-free payload, respects the similarity
+  floor, never-throws on a raw-query failure, no cross-tenant match). Raw SQL is
+  seamed via injected `$queryRaw`/`$executeRaw` (the search.ts test pattern).
+  `typecheck`, `lint` pass. Live pgvector/KNN validated by the CI e2e stack.
+
 ## 2026-07-17 — Admin user management (issue #45)
 
 Closes the one material MVP-vs-SPEC gap (AC#5, §2 RBAC matrix, §8.2 `/users`,
