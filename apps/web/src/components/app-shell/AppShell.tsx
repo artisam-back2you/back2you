@@ -37,6 +37,7 @@ const NAV: NavItem[] = [
   { href: "/trackers", label: "Trackers", icon: "qr_code_2" },
   { href: "/locations", label: "Locations", icon: "location_on" },
   { href: "/reports", label: "Reports", icon: "monitoring" },
+  { href: "/users", label: "Users", icon: "group", adminOnly: true },
   { href: "/settings", label: "Settings", icon: "settings", adminOnly: true },
 ];
 
