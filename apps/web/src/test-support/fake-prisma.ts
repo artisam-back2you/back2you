@@ -65,14 +65,16 @@ export function makeModelStore(initial: Row[] = []): ModelStore {
   );
   store.create = vi.fn(async (args: Args) => {
     const data = (args.data as Row) ?? ({} as Row);
-    const row: Row = { ...data, id: (data.id as string) ?? `id_${++seq}` };
+    // Mirror Prisma's `@default(now())` for `createdAt` so a create-then-return
+    // row has the timestamp the real client would set; explicit data still wins.
+    const row: Row = { createdAt: new Date(), ...data, id: (data.id as string) ?? `id_${++seq}` };
     store.rows.push(row);
     return row;
   });
   store.createMany = vi.fn(async (args: Args) => {
     const data = (args.data as Row[]) ?? [];
     for (const d of data)
-      store.rows.push({ ...d, id: (d.id as string) ?? `id_${++seq}` });
+      store.rows.push({ createdAt: new Date(), ...d, id: (d.id as string) ?? `id_${++seq}` });
     return { count: data.length };
   });
   store.update = vi.fn(async (args: Args) => {

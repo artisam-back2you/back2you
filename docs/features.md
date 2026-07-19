@@ -4,6 +4,39 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-17 — Admin user management (issue #45)
+
+Closes the one material MVP-vs-SPEC gap (AC#5, §2 RBAC matrix, §8.2 `/users`,
+§10.6 `/api/users`): a tenant **Admin** can now invite/create users, assign
+roles, and deactivate them — own-tenant only. The `user:manage` RBAC action
+existed but was never enforced; this wires it end to end.
+
+- **DAL (`src/server/dal/users.ts`):** `listTenantUsers` / `createTenantUser` /
+  `updateTenantUser` — all gated by `user:manage` (Admin+) and routed through the
+  tenant-scoped facade (`ctx.scoped().user`), so a query can never touch another
+  tenant. Security invariants: `passwordHash` is **never** selected into a return
+  value (a `USER_SELECT` projection + `toView` guarantee it); a tenant Admin can
+  only assign ADMIN/STAFF/DEFAULT (the Zod enum omits SUPER_ADMIN); a foreign
+  path id → `NotFoundError` (no cross-tenant oracle); the **last active admin**
+  can't be demoted or deactivated (lockout guard); the temp password is
+  argon2id-hashed; every mutation audited.
+- **Schema (`src/lib/schemas/user.ts`, isomorphic):** `.strict()` create/update
+  contracts — assignable-role enum (no SUPER_ADMIN), username/name/email bounds,
+  min-12 temp password; unknown keys (e.g. `tenantId`/`passwordHash`) rejected.
+- **API (`app/api/users`):** `GET/POST /api/users`, `PATCH /api/users/:id` —
+  same-origin (CSRF) on mutations, Zod first-pass, authorization in the DAL,
+  `{ data, error, meta }` envelope.
+- **Page (`app/(app)/users` + `components/users/UsersManager`):** Admin-only
+  (Staff/Default bounced to `/dashboard`) — a create-user form + a table with
+  inline role select and activate/deactivate; you can't change your own row.
+  "Users" added to the dashboard nav (`adminOnly`).
+- **Tests (Vitest, +18 → 514 green):** the DAL (Staff/Default denied on every fn,
+  SuperAdmin bounced, own-tenant isolation → NotFound, unique-username conflict,
+  role change + deactivate, last-admin lockout, `passwordHash` never returned,
+  password hashed not plaintext) and the schema (strict, role allowlist, bounds).
+  The in-memory Prisma double now stamps `createdAt` on create (mirrors
+  `@default(now())`). `typecheck`, `lint` pass.
+
 ## 2026-07-17 — Mobile app (Capacitor) — verifiable slice (issue #18)
 
 The Capacitor MVP scaffold + native bridge (SPEC §3, §13, §17.4; AGENT.md §13).
