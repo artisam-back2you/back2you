@@ -43,6 +43,7 @@ const TENANT_SCOPED_MODELS = [
   "notification",
   "messengerIdentity",
   "auditLog",
+  "lostReport",
 ] as const;
 
 type TenantScopedModel = (typeof TENANT_SCOPED_MODELS)[number];

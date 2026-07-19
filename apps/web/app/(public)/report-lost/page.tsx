@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import ReportLostForm from "@/components/report-lost/ReportLostForm";
+
 /**
- * Report-lost entry (SPEC §8.1; issue #10). The proactive "notify me when a
- * match is found" flow depends on the Notifications epic (#13); until then this
- * surface points people at the live search (the immediate way to find an item)
- * and sets expectations. Kept intentionally minimal — no fake form that doesn't
- * persist.
+ * Report-lost entry (SPEC §8.1; issues #10, #46). Points people at live search
+ * first (the immediate way to find an item), then lets them register the lost
+ * item with a contact to be PROACTIVELY notified when a matching found item is
+ * logged (the `ReportLostForm` → `POST /api/report-lost`, matched via #9's
+ * embeddings + #13's notifications).
  */
 export const metadata: Metadata = {
   title: "Report a lost item",
@@ -16,7 +18,7 @@ export const metadata: Metadata = {
 const STEPS = [
   { icon: "search", title: "Search first", body: "Describe your item or upload a photo — matches often already exist in the found-items inventory." },
   { icon: "waving_hand", title: "Claim a match", body: "Found it? Start a claim to get a reference and in-person collection instructions." },
-  { icon: "notifications_active", title: "Get notified (soon)", body: "Proactive alerts when a new matching item is logged are coming with notifications." },
+  { icon: "notifications_active", title: "Get notified", body: "Register your item below with a contact — we'll alert you if a matching found item is logged." },
 ];
 
 export default async function ReportLostPage({
@@ -71,6 +73,8 @@ export default async function ReportLostPage({
             </li>
           ))}
         </ol>
+
+        <ReportLostForm tenantSlug={t} />
 
         <Link
           href={home}
