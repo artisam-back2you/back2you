@@ -84,6 +84,44 @@ dev against `pnpm dev`. Production/tenant builds keep `cleartext:false`
 signing lives in CI secrets (issue #56); `*.jks`/`*.keystore` are git-ignored —
 never commit a keystore.
 
+## CI (issue #56)
+
+`.github/workflows/android.yml` (separate from the web `ci.yml`; not part of the
+web required checks):
+
+- **debug** — every PR / `develop` push touching `apps/mobile/**`: regenerates
+  icon/splash from `resources/`, `cap sync`, `assembleDebug`, uploads the
+  **debug APK artifact** (14-day retention).
+- **release** — manual only (`workflow_dispatch` with `release=true`): decodes
+  the keystore from `ANDROID_KEYSTORE_BASE64`, builds a **signed APK + AAB**
+  (`ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD`),
+  uploads both, and prints the signing-cert **SHA-256 fingerprint** in the run
+  summary — set that as `ANDROID_CERT_FINGERPRINTS` (web env) so App Links
+  verify (#52). Fails fast when the secrets are absent.
+
+## White-label branding (issue #56)
+
+A per-tenant dedicated build ships that tenant's id, name, icon, and splash:
+
+- **Id + name + target:** `CAP_APP_ID` / `CAP_APP_NAME` / `CAP_SERVER_URL` are
+  read at build time by `capacitor.config.ts` **and** `android/app/build.gradle`
+  (`applicationId` + generated `app_name` / `custom_url_scheme` string
+  resources — nothing to edit in `strings.xml`). The CI workflow exposes them
+  as `workflow_dispatch` inputs.
+- **Icon + splash:** source art lives in `resources/` (`icon.png` 1024²,
+  `icon-foreground.png` / `icon-background.png` adaptive pair, `splash.png` /
+  `splash-dark.png` 2732²). `npx @capacitor/assets generate --android` renders
+  all 136 density variants into `android/app/src/main/res/`. For a tenant
+  build, point it at the tenant's art:
+  `npx @capacitor/assets generate --android --assetPath <tenant-resources-dir>`
+  (project-relative path). The committed `res/` holds the default Back2You
+  mark (brand primary `#003d9b`, white magnifier).
+
+Verified locally end-to-end: `CAP_APP_ID=app.acme.lostfound
+CAP_APP_NAME="Acme Lost+Found"` + a purple tenant `resources/` dir produced an
+APK whose `aapt` badging shows the tenant package + label and whose splash is
+the tenant color; rebuilding with defaults restored the committed state.
+
 ## Configuration (`capacitor.config.ts`)
 
 - `server.url` points at the deployed web app (`/m`). Override per environment

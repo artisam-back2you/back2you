@@ -1,10 +1,22 @@
 apply plugin: 'com.android.application'
 
+// White-label templating (issue #56): a per-tenant dedicated build overrides the
+// application id + display name from env at build time (matching CAP_APP_ID /
+// CAP_APP_NAME in capacitor.config.ts). The Java namespace stays fixed — only
+// the packaged id/name/branding change. Defaults = the Back2You platform shell.
+def capAppId = System.getenv("CAP_APP_ID") ?: "app.back2you.mobile"
+def capAppName = System.getenv("CAP_APP_NAME") ?: "Back2You"
+
 android {
     namespace = "app.back2you.mobile"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "app.back2you.mobile"
+        applicationId capAppId
+        // Generated string resources replace the static strings.xml entries so
+        // the launcher label + deep-link scheme follow the tenant build.
+        resValue "string", "app_name", capAppName
+        resValue "string", "title_activity_main", capAppName
+        resValue "string", "custom_url_scheme", capAppId
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
@@ -16,10 +28,25 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release signing from env ONLY (CI secrets — never a committed keystore).
+    // Unset → assembleRelease still works but produces an UNSIGNED APK.
+    signingConfigs {
+        release {
+            if (System.getenv("ANDROID_KEYSTORE_PATH")) {
+                storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (System.getenv("ANDROID_KEYSTORE_PATH")) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }
