@@ -10,20 +10,22 @@
     "open:ios": "cap open ios",
     "open:android": "cap open android",
     "run:ios": "cap run ios",
-    "run:android": "cap run android"
+    "run:android": "cap run android",
+    "build:android": "cap sync android && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
-    "@capacitor/core": "^8.4.0",
-    "@capacitor/camera": "^8.0.0",
     "@capacitor-mlkit/barcode-scanning": "^8.0.0",
-    "@capacitor/push-notifications": "^8.0.0",
+    "@capacitor/camera": "^8.0.0",
+    "@capacitor/core": "^8.4.0",
+    "@capacitor/filesystem": "^8.0.0",
     "@capacitor/geolocation": "^8.0.0",
     "@capacitor/preferences": "^8.0.0",
-    "@capacitor/filesystem": "^8.0.0"
+    "@capacitor/push-notifications": "^8.0.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.4.0",
     "@capacitor/cli": "^8.4.0",
     "@capacitor/ios": "^8.4.0",
-    "@capacitor/android": "^8.4.0"
+    "typescript": "~5.9.3"
   }
 }

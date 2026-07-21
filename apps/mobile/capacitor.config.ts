@@ -19,7 +19,12 @@ const config: CapacitorConfig = {
     // static export into `www` instead; the native bridges still work either way.
     url: process.env.CAP_SERVER_URL ?? "https://app.back2you.example/m",
     androidScheme: "https",
-    cleartext: false,
+    // SECURE BY DEFAULT: cleartext stays off for any real build. The ONLY
+    // sanctioned exception is local LAN development against `pnpm dev`
+    // (CAP_SERVER_URL=http://<LAN-ip>:3000/m), which needs
+    // CAP_DEV_CLEARTEXT=true at `cap sync` time. Never set it for a
+    // release/tenant build.
+    cleartext: process.env.CAP_DEV_CLEARTEXT === "true",
   },
   plugins: {
     PushNotifications: { presentationOptions: ["badge", "sound", "alert"] },
