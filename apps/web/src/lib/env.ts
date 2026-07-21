@@ -100,6 +100,12 @@ export const env = createEnv({
         { message: "FCM_SERVICE_ACCOUNT_JSON must be service-account JSON with client_email + private_key" },
       )
       .optional(),
+    // --- Android App Links (optional; issue #52) — both must be set before
+    //     /.well-known/assetlinks.json asserts a statement. Package matches the
+    //     Capacitor CAP_APP_ID; fingerprints are comma-separated SHA-256 prints
+    //     of the app's signing cert(s) (`keytool -list -v`). ---
+    ANDROID_APP_PACKAGE: z.string().min(1).optional(),
+    ANDROID_CERT_FINGERPRINTS: z.string().min(1).optional(),
 
     // --- Email / SMTP (optional; Mailpit in local dev) ---
     SMTP_HOST: z.string().min(1).optional(),
@@ -155,6 +161,8 @@ export const env = createEnv({
     TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY,
     FCM_PROJECT_ID: process.env.FCM_PROJECT_ID,
     FCM_SERVICE_ACCOUNT_JSON: process.env.FCM_SERVICE_ACCOUNT_JSON,
+    ANDROID_APP_PACKAGE: process.env.ANDROID_APP_PACKAGE,
+    ANDROID_CERT_FINGERPRINTS: process.env.ANDROID_CERT_FINGERPRINTS,
     SMTP_HOST: process.env.SMTP_HOST,
     SMTP_PORT: process.env.SMTP_PORT,
     SEED_TENANT_SLUG: process.env.SEED_TENANT_SLUG,

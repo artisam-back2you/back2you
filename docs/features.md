@@ -53,6 +53,38 @@ sub-issue (#54).
   pinned to tenant+user) → 401 unauthenticated / 403 cross-origin → revoke →
   audit rows carry `{"platform": …}` only, no token.
 
+## 2026-07-21 — Android App Links: host-aware `/.well-known/assetlinks.json` (issue #52)
+
+Serves the **Digital Asset Links** file Android needs to verify App Links, so
+scanning a tracker QR (`https://{host}/t/{code}`) or tapping a claim link opens
+the mobile app instead of the browser (part of the #50 Android epic; the native
+intent-filter half lands with the native wiring, #54).
+
+- **Route (`app/.well-known/assetlinks.json/route.ts`):** public,
+  unauthenticated `GET` (Google's verifier can't log in) returning
+  `application/json`, `force-dynamic` + `cache-control: public, max-age=3600`.
+  Serves the same statement on every tenant host — App Links are per-domain, so
+  each tenant custom domain that wants app-open serves it by construction.
+- **Statement builder (`src/lib/assetlinks.ts`):** pure/testable
+  `buildAssetLinks(packageName, fingerprints)` — emits one `android_app`
+  statement (`delegate_permission/common.handle_all_urls`) only when **both**
+  `ANDROID_APP_PACKAGE` and `ANDROID_CERT_FINGERPRINTS` are configured;
+  otherwise an **empty `[]`** (valid Digital Asset Links JSON that asserts
+  nothing — never a 404, never a half-configured statement). Fingerprints are
+  comma-separated SHA-256 prints, trimmed, empties dropped, normalized to the
+  uppercase canonical form.
+- **Env (`src/lib/env.ts` + `.env.example`):** two new optional server vars —
+  `ANDROID_APP_PACKAGE` (matches the Capacitor `CAP_APP_ID`, e.g.
+  `app.back2you.mobile`) and `ANDROID_CERT_FINGERPRINTS` (from
+  `keytool -list -v`; supplied by the native build sub-issue #53/#56).
+- **No proxy/CSP change needed:** `.well-known` is not a protected prefix in
+  `proxy.ts` (passes through) and CSP applies to HTML, not this JSON response.
+- **Tests (Vitest, +7 → 531 green):** unset / package-only / fingerprints-only
+  → `[]`; fully configured → well-formed statement; comma-splitting + trimming
+  + uppercase normalization; separators-only fingerprint string → `[]`.
+  **Live-verified** against the production build: `[]` with the vars unset and
+  the full statement (uppercased fingerprint) with them set.
+
 ## 2026-07-17 — Report-lost persistence + proactive notify-on-find (issue #46)
 
 Turns the informational `/report-lost` stub into a real flow (SPEC §8.1): a
