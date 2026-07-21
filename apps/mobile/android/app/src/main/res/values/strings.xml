@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Back2You</string>
-    <string name="title_activity_main">Back2You</string>
+    <!-- app_name / title_activity_main / custom_url_scheme are GENERATED
+         (resValue in app/build.gradle) so white-label builds can template them
+         from CAP_APP_NAME / CAP_APP_ID (issue #56). Only fixed values live here. -->
     <string name="package_name">app.back2you.mobile</string>
-    <string name="custom_url_scheme">app.back2you.mobile</string>
 </resources>

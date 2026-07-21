@@ -4,6 +4,44 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-21 — Android CI: debug-APK artifact, gated signed release, white-label branding (issue #56)
+
+Automates Android builds on top of the committed native project (#53) and makes
+the shell fully white-labelable. Mobile CI is **separate** from the web
+pipeline (`.github/workflows/android.yml`; not in the web required checks).
+
+- **CI `debug` job** — every PR / `develop` push touching `apps/mobile/**`
+  (or the workflow itself): JDK 21 + Node 22 + Gradle-cached runner →
+  `npm ci` → regenerate icon/splash from `resources/` → `cap sync` →
+  `assembleDebug` → **debug APK uploaded as a build artifact** (14 days).
+- **CI `release` job (gated)** — `workflow_dispatch` with `release=true` ONLY;
+  fails fast without secrets. Decodes the keystore from
+  `ANDROID_KEYSTORE_BASE64` (never committed — `*.jks`/`*.keystore` stay
+  git-ignored), builds a **signed APK + AAB**, and writes the signing-cert
+  **SHA-256 fingerprint** to the run summary — the value to set as
+  `ANDROID_CERT_FINGERPRINTS` so App Links verify (#52).
+- **White-label templating** — `android/app/build.gradle` now reads
+  `CAP_APP_ID` / `CAP_APP_NAME` at build time: `applicationId` plus GENERATED
+  `app_name` / `title_activity_main` / `custom_url_scheme` string resources
+  (removed from `strings.xml`; Java namespace stays fixed). Release signing
+  config likewise comes from `ANDROID_KEYSTORE_*` env only — unset, release
+  builds are simply unsigned. The CI workflow exposes id/name/server-URL as
+  dispatch inputs.
+- **Default brand assets** — new `resources/` source art (icon 1024²,
+  adaptive foreground/background pair, splash 2732² light+dark): the Back2You
+  white magnifier mark on brand primary `#003d9b`, generated deterministically
+  (PIL script, no font deps). `npx @capacitor/assets generate --android`
+  renders all 136 density variants into the committed `res/` (replacing the
+  Capacitor template art); tenant art swaps in via
+  `--assetPath <tenant-resources-dir>`.
+- **Verified locally** (toolchain from #53): default build → `aapt` shows
+  `app.back2you.mobile` / `Back2You` / brand-blue splash; tenant proof build
+  (`CAP_APP_ID=app.acme.lostfound`, `CAP_APP_NAME="Acme Lost+Found"`, purple
+  tenant `resources/`) → tenant package + label + purple splash in the APK;
+  defaults then restored and rebuilt. The CI `debug` job validates itself on
+  this PR (the workflow triggers on its own path); the `release` job runs
+  once keystore secrets exist.
+
 ## 2026-07-21 — Android: committed native project + reproducible debug build (issue #53)
 
 Turns the `apps/mobile` Capacitor shell (#18) into a buildable Android project.
