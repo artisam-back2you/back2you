@@ -12,6 +12,12 @@ import {
   createNotifications,
   type CreatedNotification,
 } from "@/server/dal/notifications";
+import {
+  isPushConfigured,
+  pushDataContract,
+  sendFcmPush,
+  type PushMessage,
+} from "@/server/services/push";
 
 /**
  * Notification dispatcher + channel adapters (SPEC §7, §11; issue #13).
@@ -31,10 +37,15 @@ import {
  * change can swap the body for a real BullMQ enqueue without touching callers.
  */
 
+/** Provider seam for one push delivery (FCM in production). */
+export type PushSender = (msg: PushMessage) => Promise<void>;
+
 export interface NotifyDeps {
   prisma?: PrismaClient;
   /** Test seam for the email transport. */
   sendEmail?: (msg: { to: string; subject: string; text: string }) => Promise<void>;
+  /** Test seam for the push provider. */
+  sendPush?: PushSender;
 }
 
 // ── high-level notify functions (called from domain flows) ───────────────────
@@ -169,7 +180,7 @@ export async function dispatchOne(
         await deliverEmail(db, row, deps);
         break;
       case "PUSH":
-        deliverStub("push", row); // Capacitor payload contract (#18)
+        await deliverPush(db, row, deps); // real FCM, flag-gated (#51)
         break;
       case "MESSENGER":
       case "WHATSAPP":
@@ -224,10 +235,50 @@ async function deliverEmail(
 /** Basic email shape check — enough to skip obviously non-email `to` values. */
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * Deliver one PUSH notification to every device the target user registered
+ * (issue #51). Flag-gated: a no-op unless FCM is configured or a test seam is
+ * injected — like the email adapter, an unconfigured channel marks the row
+ * sent (terminal) rather than leaving it to retry forever. Opt-out is honored
+ * upstream: `createNotifications` never records an external row for an
+ * opted-out user. Per-device delivery is attempted independently; only when
+ * EVERY device fails does this throw, leaving the row unsent (retryable).
+ * The device token is never logged (AGENT.md §9).
+ */
+async function deliverPush(
+  db: PrismaClient,
+  row: CreatedNotification,
+  deps: NotifyDeps,
+): Promise<void> {
+  const configured = Boolean(deps.sendPush) || isPushConfigured();
+  if (!configured) return;
+
+  const tokens = await db.pushToken.findMany({
+    where: { userId: row.userId },
+    select: { token: true, platform: true },
+  });
+  if (tokens.length === 0) return;
+
+  const send = deps.sendPush ?? sendFcmPush;
+  const data = pushDataContract(row); // PII-free by construction
+  let delivered = 0;
+  for (const t of tokens) {
+    try {
+      await send({ token: t.token, platform: t.platform, data });
+      delivered += 1;
+    } catch {
+      // one dead device must not block the others
+    }
+  }
+  if (delivered === 0) {
+    throw new Error("push delivery failed for every registered device");
+  }
+}
+
 /** Build (and log) the outbound payload contract for a not-yet-wired channel. */
-function deliverStub(kind: "push" | "chat", row: CreatedNotification): void {
-  // The contract the Capacitor app (#18) / Meta bot (#14) will consume. Safe by
-  // construction: `row.payload` is already PII-free.
+function deliverStub(kind: "chat", row: CreatedNotification): void {
+  // The contract the Meta bot (#14) will consume. Safe by construction:
+  // `row.payload` is already PII-free.
   const contract = {
     channel: row.channel,
     type: row.type,

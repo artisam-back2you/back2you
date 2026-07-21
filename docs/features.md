@@ -4,6 +4,55 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-21 — Push notifications: device-token registry + real FCM sender (issue #51)
+
+Closes the #13 PUSH-channel stub (part of the #50 Android epic): a tracker
+"found" alert can now reach a real device. Backend-only and flag-gated — the
+on-device half (Capacitor registration + receipt) is the native wiring
+sub-issue (#54).
+
+- **Schema + migration (`20260721150000_push_tokens`, HAND-WRITTEN):** a
+  `PushToken` model — `platform (ANDROID|IOS|WEB)`, globally-`@unique` `token`,
+  `lastSeenAt`, `@@index([tenantId, userId])` — added to the tenant-`scoped()`
+  model list. Hand-written because `prisma migrate dev`'s diff also tries to
+  **DROP the hand-managed HNSW vector indexes** (invisible to the schema —
+  `Unsupported` type); noted in the migration header as a trap for the next
+  schema change.
+- **DAL (`src/server/dal/push-tokens.ts`):** `registerPushToken` /
+  `revokePushToken` — strictly SELF-scoped (the user id always comes from the
+  session, never the body; every query via `ctx.scoped()`). Register is an
+  upsert by token (a device that re-logs-in as another user re-homes, not
+  duplicates); a foreign-tenant token collision maps to `ConflictError`; revoke
+  is a narrowed `deleteMany` (another user's token is simply untouched — no
+  oracle). Audited **without the token value** (it's a delivery credential,
+  AGENT.md §9); the API never echoes it back.
+- **API (`POST`/`DELETE /api/push/register`):** session-gated (DAL),
+  same-origin (CSRF), `.strict()` Zod (`{platform, token}` / `{token}`),
+  `{data, error}` envelope.
+- **Sender (`src/server/services/push.ts`):** real **FCM HTTP v1** sender
+  behind an env flag — a **no-op unless** `FCM_PROJECT_ID` +
+  `FCM_SERVICE_ACCOUNT_JSON` are set (same pattern as the SMTP/Voyage/Meta
+  adapters). OAuth2 access token minted from the service account via a
+  self-signed RS256 JWT (node:crypto, no SDK), cached until near-expiry; every
+  fetch time-boxed at 5 s (the #33 SMTP rationale). iOS rides through FCM, so
+  one sender covers both platforms behind the `PushSender` seam.
+- **Dispatcher wiring:** `dispatchOne`'s `PUSH` case now fans out to every
+  device the target user registered with the existing **PII-free** payload
+  (`referenceCode` + `itemCategory`, values stringified per FCM v1's
+  string-data rule). Per-device best-effort: one dead device doesn't block the
+  rest; only all-devices-failed leaves the row unsent (retryable). Opt-out
+  stays honored upstream (`createNotifications` records no external row).
+- **Env:** optional `FCM_PROJECT_ID` / `FCM_SERVICE_ACCOUNT_JSON` (validated
+  shape: `client_email` + `private_key`) in `env.ts` + `.env.example`.
+- **Tests (Vitest, +22 → 546 green):** schema strictness/bounds/platform
+  allowlist; DAL self-scoping (own-tenant pinning, re-home upsert, foreign
+  token untouched, ConflictError on cross-tenant collision, SuperAdmin
+  bounced, audit-without-token); dispatcher (per-device fan-out, PII-free
+  string contract, unconfigured no-op, all-fail leaves unsent, no-devices
+  marks sent). **Live-verified** on the real stack: login → register (row
+  pinned to tenant+user) → 401 unauthenticated / 403 cross-origin → revoke →
+  audit rows carry `{"platform": …}` only, no token.
+
 ## 2026-07-21 — Android App Links: host-aware `/.well-known/assetlinks.json` (issue #52)
 
 Serves the **Digital Asset Links** file Android needs to verify App Links, so

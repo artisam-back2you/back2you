@@ -149,6 +149,7 @@ export interface FakePrisma {
   session: ModelStore;
   tenant: ModelStore;
   lostReport: ModelStore;
+  pushToken: ModelStore;
   /**
    * Minimal `$transaction` double. Interactive form runs the callback with the
    * same in-memory client (no real atomicity — sufficient for unit tests that
@@ -175,6 +176,7 @@ export function makeFakePrisma(
     session: makeModelStore(),
     tenant: makeModelStore(),
     lostReport: makeModelStore(),
+    pushToken: makeModelStore(),
     $transaction: vi.fn(),
   };
 
