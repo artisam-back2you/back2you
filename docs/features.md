@@ -4,6 +4,40 @@ A running log of shipped work. Append a new entry (newest first) with each PR.
 
 ---
 
+## 2026-07-21 — Android: committed native project + reproducible debug build (issue #53)
+
+Turns the `apps/mobile` Capacitor shell (#18) into a buildable Android project.
+The **`android/` project is now committed** (reproducible + reviewable builds);
+`ios/` stays generated-on-demand.
+
+- **Generated + committed `android/`** (`npx cap add android`, Capacitor 8.4):
+  57 source files, ~644 KB — Gradle wrapper (8.14.3) + AGP 8.13, `compileSdk`/
+  `targetSdk` 36, `minSdk` 24, package `app.back2you.mobile`. Ignored by the
+  committed `.gitignore`: `build/`, `.gradle/`, `local.properties`, and —
+  hardened from the template default — `*.jks` / `*.keystore` (release signing
+  lives in CI secrets, #56).
+- **Manifest permissions** (issue list): `CAMERA` (multi-photo logging + MLKit
+  QR), `ACCESS_FINE_LOCATION` + `ACCESS_COARSE_LOCATION` (suggest location),
+  `POST_NOTIFICATIONS` (Android 13+ push), `INTERNET` (template). Verified in
+  the built APK via `aapt dump badging` (plugin merges add the FCM/receiver
+  perms).
+- **Cleartext policy:** `capacitor.config.ts` `server.cleartext` is now
+  env-driven — `false` by default (https-only), `CAP_DEV_CLEARTEXT=true` is the
+  ONLY sanctioned exception for LAN dev against `pnpm dev`
+  (`CAP_SERVER_URL=http://<LAN-ip>:3000/m`); documented in the README.
+- **Toolchain pinned + documented** (`apps/mobile/README.md`): Node ≥22,
+  **JDK 21** (a JRE won't do — Gradle needs `javac`), SDK platform
+  `android-36` + build-tools `36.0.0`, wrapper-managed Gradle; full
+  no-Android-Studio `sdkmanager` install recipe + build/run commands. New
+  `npm run build:android` convenience script; `package-lock.json` committed
+  (npm package, outside the pnpm workspace); TypeScript pinned `~5.9.3` (the
+  Capacitor 8 CLI's config loader breaks on TS 6).
+- **Verified:** `npx cap sync android && ./gradlew assembleDebug` produces
+  `app-debug.apk` (32 MB) on this machine from the committed tree; APK package
+  id + all five permissions confirmed with `aapt`. **Install/load on a
+  device/emulator is NOT verified** (no KVM on the build box) — that half of
+  the acceptance is on the native-wiring sub-issue (#54) / first human run.
+
 ## 2026-07-21 — Push notifications: device-token registry + real FCM sender (issue #51)
 
 Closes the #13 PUSH-channel stub (part of the #50 Android epic): a tracker
