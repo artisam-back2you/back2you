@@ -80,6 +80,13 @@ export const env = createEnv({
     // from it via SHA-256, so hex/base64/passphrase are all accepted.
     TOKEN_ENCRYPTION_KEY: z.string().min(16).optional(),
 
+    // --- Android App Links (optional; issue #52) — both must be set before
+    //     /.well-known/assetlinks.json asserts a statement. Package matches the
+    //     Capacitor CAP_APP_ID; fingerprints are comma-separated SHA-256 prints
+    //     of the app's signing cert(s) (`keytool -list -v`). ---
+    ANDROID_APP_PACKAGE: z.string().min(1).optional(),
+    ANDROID_CERT_FINGERPRINTS: z.string().min(1).optional(),
+
     // --- Email / SMTP (optional; Mailpit in local dev) ---
     SMTP_HOST: z.string().min(1).optional(),
     SMTP_PORT: z.coerce.number().int().positive().optional(),
@@ -132,6 +139,8 @@ export const env = createEnv({
     META_APP_SECRET: process.env.META_APP_SECRET,
     META_VERIFY_TOKEN: process.env.META_VERIFY_TOKEN,
     TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY,
+    ANDROID_APP_PACKAGE: process.env.ANDROID_APP_PACKAGE,
+    ANDROID_CERT_FINGERPRINTS: process.env.ANDROID_CERT_FINGERPRINTS,
     SMTP_HOST: process.env.SMTP_HOST,
     SMTP_PORT: process.env.SMTP_PORT,
     SEED_TENANT_SLUG: process.env.SEED_TENANT_SLUG,
