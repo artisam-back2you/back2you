@@ -80,6 +80,12 @@ enum LostReportStatus {
   CLOSED
 }
 
+enum PushPlatform {
+  ANDROID
+  IOS
+  WEB
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Models (SPEC §5.2)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -111,6 +117,7 @@ model Tenant {
   notifications       Notification[]
   auditLogs           AuditLog[]
   lostReports         LostReport[]
+  pushTokens          PushToken[]
 }
 
 /// Application user. SuperAdmin has `tenantId = null`. `passwordHash` = argon2id
@@ -145,6 +152,7 @@ model User {
   searchLogs          SearchLog[]
   auditLogs           AuditLog[]          @relation("AuditLogActor")
   lostReports         LostReport[]        @relation("LostReportReporter")
+  pushTokens          PushToken[]
 
   @@unique([tenantId, username])
   @@index([tenantId])
@@ -389,6 +397,27 @@ model LostReport {
 
   @@index([tenantId, status])
   @@index([reporterId])
+}
+
+/// A device push-delivery token (FCM registration token / APNs token / web push
+/// endpoint id) registered by its OWNER for tracker/claim alerts (issue #51).
+/// Strictly self-scoped: a user may only register/revoke their own devices. The
+/// token is globally unique — re-registering an existing token re-homes it to
+/// the current user (device changed hands / re-login). The token value is a
+/// delivery credential: never log it and never write it into audit diffs.
+model PushToken {
+  id         String       @id @default(cuid())
+  tenantId   String
+  userId     String
+  platform   PushPlatform
+  token      String       @unique
+  createdAt  DateTime     @default(now())
+  lastSeenAt DateTime     @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId, userId])
 }
 
 /// Tamper-evident log of security-sensitive actions.

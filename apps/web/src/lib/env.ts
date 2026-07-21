@@ -80,6 +80,27 @@ export const env = createEnv({
     // from it via SHA-256, so hex/base64/passphrase are all accepted.
     TOKEN_ENCRYPTION_KEY: z.string().min(16).optional(),
 
+    // --- Push / FCM HTTP v1 (optional; issue #51) — the PUSH channel is a
+    //     no-op unless BOTH are set (like the SMTP/Voyage/Meta adapters).
+    //     FCM_SERVICE_ACCOUNT_JSON is the full service-account JSON (one line);
+    //     iOS rides through FCM too, so no separate APNs config is needed. ---
+    FCM_PROJECT_ID: z.string().min(1).optional(),
+    FCM_SERVICE_ACCOUNT_JSON: z
+      .string()
+      .min(2)
+      .refine(
+        (s) => {
+          try {
+            const v = JSON.parse(s) as { client_email?: string; private_key?: string };
+            return Boolean(v.client_email && v.private_key);
+          } catch {
+            return false;
+          }
+        },
+        { message: "FCM_SERVICE_ACCOUNT_JSON must be service-account JSON with client_email + private_key" },
+      )
+      .optional(),
+
     // --- Email / SMTP (optional; Mailpit in local dev) ---
     SMTP_HOST: z.string().min(1).optional(),
     SMTP_PORT: z.coerce.number().int().positive().optional(),
@@ -132,6 +153,8 @@ export const env = createEnv({
     META_APP_SECRET: process.env.META_APP_SECRET,
     META_VERIFY_TOKEN: process.env.META_VERIFY_TOKEN,
     TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY,
+    FCM_PROJECT_ID: process.env.FCM_PROJECT_ID,
+    FCM_SERVICE_ACCOUNT_JSON: process.env.FCM_SERVICE_ACCOUNT_JSON,
     SMTP_HOST: process.env.SMTP_HOST,
     SMTP_PORT: process.env.SMTP_PORT,
     SEED_TENANT_SLUG: process.env.SEED_TENANT_SLUG,
