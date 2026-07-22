@@ -6,10 +6,6 @@ embeddings + pgvector similarity), then claim them in person. Physical QR
 "trackers" pre-tag ownership, and a Messenger/WhatsApp bot enables zero-install
 search.
 
-> Full product scope lives in [`SPEC.md`](./SPEC.md). Design system:
-> [`BRAND.md`](./BRAND.md). Engineering & security playbook:
-> [`AGENT.md`](./AGENT.md).
-
 ---
 
 ## Prerequisites
