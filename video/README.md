@@ -24,6 +24,10 @@ the captures with Remotion.
   ```
 - `VOYAGE_API_KEY` is NOT required: text search uses full-text fallback; the
   photo-search result is mocked (scene 3) and labelled "Illustrative — demo data".
+- `ELEVENLABS_API_KEY` in the repo-root `.env` for the voiceover (`pnpm run
+  voiceover`). The generated MP3s are gitignored, so run it once before
+  rendering on a fresh checkout; without them the render fails on the missing
+  `public/audio/vo-*.mp3` files.
 
 ## One-command render
 
@@ -42,6 +46,7 @@ writing `video/output/demo.mp4`.
 | Script | What it does |
 | --- | --- |
 | `pnpm run seed` | Idempotently create 6 demo items in the `demo` tenant via the API. |
+| `pnpm run voiceover` | Generate the 5 ElevenLabs TTS voiceover MP3s into `public/audio/`. |
 | `pnpm run capture:user` | Capture user text search + mocked photo search stills/clip. |
 | `pnpm run capture:admin` | Capture admin login still + inventory search clip/still. |
 | `pnpm run dev` | Open Remotion Studio to preview/tweak scenes. |

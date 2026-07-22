@@ -14,7 +14,8 @@
     "capture": "pnpm run capture:user && pnpm run capture:admin",
     "still": "remotion still SearchDemo --scale=0.5",
     "render": "pnpm run seed && pnpm run capture && remotion render SearchDemo output/demo.mp4 --codec=h264",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "voiceover": "tsx scripts/generate-voiceover.ts"
   },
   "sideEffects": [],
   "dependencies": {
