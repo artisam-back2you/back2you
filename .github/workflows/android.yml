@@ -68,20 +68,20 @@ jobs:
       CAP_APP_NAME: ${{ github.event.inputs.app_name || 'Back2You' }}
       CAP_SERVER_URL: ${{ github.event.inputs.server_url || 'https://app.back2you.example/m' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Install mobile deps
         working-directory: apps/mobile
@@ -100,7 +100,7 @@ jobs:
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Upload debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: app-debug-${{ env.CAP_APP_ID }}
           path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
@@ -117,7 +117,7 @@ jobs:
       CAP_APP_NAME: ${{ github.event.inputs.app_name || 'Back2You' }}
       CAP_SERVER_URL: ${{ github.event.inputs.server_url || 'https://app.back2you.example/m' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Require signing secrets
         env:
@@ -128,18 +128,18 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Install mobile deps
         working-directory: apps/mobile
@@ -186,7 +186,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload signed artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: app-release-${{ env.CAP_APP_ID }}
           path: |
