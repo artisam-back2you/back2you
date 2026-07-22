@@ -18,9 +18,11 @@
   },
   "sideEffects": [],
   "dependencies": {
+    "@playwright/test": "^1.61.1",
     "@remotion/cli": "4.0.496",
     "@remotion/google-fonts": "4.0.496",
     "@remotion/media": "4.0.496",
+    "dotenv": "^17.4.2",
     "playwright": "^1.61.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
