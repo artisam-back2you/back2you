@@ -28,7 +28,7 @@ export const SCENE_DURATIONS = {
   userText: 9 * FPS, // 270
   userPhoto: 6 * FPS, // 180
   admin: 12 * FPS, // 360
-  outro: 3 * FPS, // 90
+  outro: 4 * FPS, // 120 — one extra second so the outro voiceover line lands fully
 } as const;
 
 export const TOTAL_DURATION =
@@ -36,7 +36,7 @@ export const TOTAL_DURATION =
   SCENE_DURATIONS.userText +
   SCENE_DURATIONS.userPhoto +
   SCENE_DURATIONS.admin +
-  SCENE_DURATIONS.outro; // 990 frames = 33s
+  SCENE_DURATIONS.outro; // 1020 frames = 34s
 
 /** Demo tenant / BRAND.md palette. */
 export const COLORS = {

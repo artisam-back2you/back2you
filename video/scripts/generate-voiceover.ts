@@ -5,9 +5,9 @@ import { loadEnv } from "./lib/http";
 loadEnv();
 
 const API_KEY = process.env.ELEVENLABS_API_KEY ?? "";
-// "Brian" — a premade narration voice available to free-tier API keys
-// (library voices like Rachel 402 without a paid plan).
-const VOICE_ID = process.env.ELEVENLABS_VOICE_ID ?? "nPczCjzI2devNBz1zQrb";
+// "Jessica" — a premade casual/conversational female voice available to
+// free-tier API keys (library voices like Rachel 402 without a paid plan).
+const VOICE_ID = process.env.ELEVENLABS_VOICE_ID ?? "cgSgspJ2msm6clMCkdW9";
 const OUT = path.resolve(import.meta.dirname, "..", "public", "audio");
 mkdirSync(OUT, { recursive: true });
 
