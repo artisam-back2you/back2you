@@ -44,7 +44,7 @@ export const Outro: React.FC = () => {
           fontWeight: 700,
         }}
       >
-        your-org.back2you.app
+        back2you.artisam.xyz
       </div>
     </div>
   );

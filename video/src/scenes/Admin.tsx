@@ -29,7 +29,7 @@ export const Admin: React.FC = () => {
       }}
     >
       <div style={{ width: CHROME_W, height: FRAME_H, position: "relative" }}>
-        <BrowserChrome url="localhost:3000/inventory">
+        <BrowserChrome url="back2you.artisam.xyz/inventory">
           <div
             style={{
               width: CAPTURE_WIDTH,

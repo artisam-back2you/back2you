@@ -26,7 +26,7 @@ export const UserPhoto: React.FC = () => {
       }}
     >
       <div style={{ width: CHROME_W, height: FRAME_H, position: "relative" }}>
-        <BrowserChrome url="localhost:3000/?t=demo">
+        <BrowserChrome url="back2you.artisam.xyz">
           <div
             style={{
               width: CAPTURE_WIDTH,
