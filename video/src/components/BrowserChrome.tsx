@@ -1,6 +1,9 @@
 import React from "react";
 import { FONT_FAMILY } from "../theme";
 
+/** Height of the chrome's top bar — scenes use it to size the content area. */
+export const CHROME_BAR_HEIGHT = 56;
+
 /** A browser window frame (traffic lights + URL pill) wrapping scene content. */
 export const BrowserChrome: React.FC<{
   url: string;
@@ -22,7 +25,7 @@ export const BrowserChrome: React.FC<{
     >
       <div
         style={{
-          height: 56,
+          height: CHROME_BAR_HEIGHT,
           flexShrink: 0,
           background: "#f0f3f7",
           borderBottom: "1px solid #d8dce3",
