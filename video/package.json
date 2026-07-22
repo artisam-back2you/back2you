@@ -25,14 +25,14 @@
     "@remotion/media": "4.0.496",
     "dotenv": "^17.4.2",
     "playwright": "^1.61.1",
-    "react": "19.2.3",
-    "react-dom": "19.2.3",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
     "remotion": "4.0.496"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "@types/react": "19.2.7",
-    "@types/web": "0.0.166",
+    "@types/react": "19.2.17",
+    "@types/web": "0.0.353",
     "tsx": "^4.23.1",
     "typescript": "5.9.3",
     "vitest": "^4.0.0"
