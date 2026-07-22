@@ -1,4 +1,5 @@
 import React from "react";
+import { COLORS, FONT_FAMILY } from "./theme";
 
 export const SearchDemo: React.FC = () => {
   return (
@@ -6,13 +7,13 @@ export const SearchDemo: React.FC = () => {
       style={{
         width: "100%",
         height: "100%",
-        background: "#003d9b",
+        background: COLORS.primary,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        color: "#fff",
+        color: COLORS.onPrimary,
         fontSize: 80,
-        fontFamily: "sans-serif",
+        fontFamily: FONT_FAMILY,
       }}
     >
       Back2You demo (scaffold)
