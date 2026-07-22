@@ -1,5 +1,6 @@
 packages:
   - "apps/*"
+  - "video"
   # The Capacitor shell (issue #18) has its OWN native toolchain (Capacitor CLI +
   # Xcode/Android SDK) and is intentionally NOT part of the web pnpm workspace, so
   # its native deps never touch the web lockfile / web CI. Build it separately:

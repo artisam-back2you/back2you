@@ -1,0 +1,12 @@
+node_modules
+dist
+.DS_Store
+.env
+out
+
+# Generated captures + rendered output (keep the dirs via .gitkeep)
+public/captures/*
+!public/captures/.gitkeep
+public/audio/*
+!public/audio/.gitkeep
+output/*
