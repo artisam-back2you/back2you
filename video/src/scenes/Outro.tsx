@@ -28,10 +28,10 @@ export const Outro: React.FC = () => {
       }}
     >
       <div style={{ color: COLORS.onPrimary, fontSize: 56, fontWeight: 800 }}>
-        Lost something?
+        Lost &amp; found, minus the lost.
       </div>
       <div style={{ color: "rgba(255,255,255,0.9)", fontSize: 32 }}>
-        Search found items by description or photo.
+        Log it. Search it. Return it.
       </div>
       <div
         style={{

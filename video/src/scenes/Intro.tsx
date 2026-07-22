@@ -53,7 +53,7 @@ export const Intro: React.FC = () => {
         Back2You
       </div>
       <div style={{ color: "rgba(255,255,255,0.85)", fontSize: 30 }}>
-        Find your lost item — in seconds.
+        Lost &amp; found, minus the lost.
       </div>
     </div>
   );
